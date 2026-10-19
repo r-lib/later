@@ -134,7 +134,7 @@ static void async_input_handler(void *data) {
     DEBUG_LOG("async_input_handler: caught exception", LOG_INFO);
     std::string msg = "later: exception occurred while executing callback: \n";
     msg += e.what();
-    msg += "\n";
+    msg += '\n';
     REprintf("%s", msg.c_str());
   }
   catch( ... ){
