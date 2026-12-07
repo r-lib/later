@@ -30,6 +30,7 @@
 #endif // _WIN32
 
 #include <Rinternals.h>
+#include <stdint.h>
 
 // ---- Public API ------------------------------------------------------------
 // The later C++ interface. See the "Using later from C++" vignette for usage.
@@ -78,7 +79,7 @@ inline void later(void (*func)(void*), void* data, double secs, int loop_id) {
   // definitely do not want the static initialization to happen there.
 
   // The function type for the real execLaterNative2
-  typedef void (*elnfun)(void (*func)(void*), void*, double, int);
+  typedef uint64_t (*elnfun)(void (*func)(void*), void*, double, int);
   static elnfun eln = NULL;
   if (!eln) {
     // Initialize if necessary
@@ -110,7 +111,7 @@ inline void later(void (*func)(void*), void* data, double secs) {
 
 // # nocov start
 // tested by cpp-version-mismatch job on CI
-static void later_fd_version_error(void (*func)(int *, void *), void *data, int num_fds, struct pollfd *fds, double secs, int loop_id) {
+static int later_fd_version_error(void (*func)(int *, void *), void *data, int num_fds, struct pollfd *fds, double secs, int loop_id) {
   (void) func; (void) data; (void) num_fds; (void) fds; (void) secs; (void) loop_id;
   (Rf_error)("later_fd called, but installed version of the 'later' package is too old; please upgrade 'later' to 1.4.1 or above");
 }
@@ -120,7 +121,7 @@ inline void later_fd(void (*func)(int *, void *), void *data, int num_fds, struc
   // See above note for later()
 
   // The function type for the real execLaterFdNative
-  typedef void (*elfdnfun)(void (*)(int *, void *), void *, int, struct pollfd *, double, int);
+  typedef int (*elfdnfun)(void (*)(int *, void *), void *, int, struct pollfd *, double, int);
   static elfdnfun elfdn = NULL;
   if (!elfdn) {
     // Initialize if necessary
