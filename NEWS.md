@@ -1,5 +1,7 @@
 # later (development version)
 
+* Threading now uses POSIX threads (`<pthread.h>`) directly on all platforms, including Windows (via winpthreads). The vendored TinyCThread library has been removed (#273).
+
 * Fixed #274: function pointer typedefs in `later_api.h` did not match the return types of `execLaterNative2()` and `execLaterFdNative()`, causing UBSAN failures in instrumented builds of downstream packages (#275).
 
 # later 1.4.8

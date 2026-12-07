@@ -4,28 +4,34 @@
 #include <stdexcept>
 #include <type_traits>
 
-#include "tinycthread.h"
+#include <errno.h>
+#include <pthread.h>
+#include <time.h>
 #include "timeconv.h"
 
 class ConditionVariable;
 
 class Mutex {
   friend class ConditionVariable;
-  tct_mtx_t _m;
+  pthread_mutex_t _m;
 
 public:
-  // type must be one of:
-  //
-  //   * mtx_plain for a simple non-recursive mutex
-  //   * mtx_timed for a non-recursive mutex that supports timeout
-  //   * mtx_try for a non-recursive mutex that supports test and return
-  //   * mtx_plain | mtx_recursive (same as mtx_plain, but recursive)
-  //   * mtx_timed | mtx_recursive (same as mtx_timed, but recursive)
-  //   * mtx_try | mtx_recursive (same as mtx_try, but recursive)
-  //
-  // (although mtx_timed seems not to be actually implemented)
-  Mutex(int type) {
-    if (tct_mtx_init(&_m, type) != tct_thrd_success) {
+  enum Type {
+    Plain,     // a simple non-recursive mutex
+    Recursive  // may be locked again by the thread that already holds it
+  };
+
+  Mutex(Type type) {
+    pthread_mutexattr_t attr;
+    if (pthread_mutexattr_init(&attr) != 0) {
+      throw std::runtime_error("Mutex creation failed");
+    }
+    if (type == Recursive) {
+      pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
+    }
+    int res = pthread_mutex_init(&_m, &attr);
+    pthread_mutexattr_destroy(&attr);
+    if (res != 0) {
       throw std::runtime_error("Mutex creation failed");
     }
   }
@@ -35,20 +41,20 @@ public:
   Mutex& operator=(const Mutex&) = delete;
 
   virtual ~Mutex() {
-    tct_mtx_destroy(&_m);
+    pthread_mutex_destroy(&_m);
   }
 
   void lock() {
-    if (tct_mtx_lock(&_m) != tct_thrd_success) {
+    if (pthread_mutex_lock(&_m) != 0) {
       throw std::runtime_error("Mutex failed to lock");
     }
   }
 
   bool tryLock() {
-    int res = tct_mtx_trylock(&_m);
-    if (res == tct_thrd_success) {
+    int res = pthread_mutex_trylock(&_m);
+    if (res == 0) {
       return true;
-    } else if (res == tct_thrd_busy) {
+    } else if (res == EBUSY) {
       return false;
     } else {
       throw std::runtime_error("Mutex failed to trylock");
@@ -56,7 +62,7 @@ public:
   }
 
   void unlock() {
-    if (tct_mtx_unlock(&_m) != tct_thrd_success) {
+    if (pthread_mutex_unlock(&_m) != 0) {
       throw std::runtime_error("Mutex failed to unlock");
     }
   }
@@ -80,8 +86,8 @@ public:
 };
 
 class ConditionVariable {
-  tct_mtx_t* _m;
-  tct_cnd_t _c;
+  pthread_mutex_t* _m;
+  pthread_cond_t _c;
 
 public:
   ConditionVariable(Mutex& mutex) : _m(&mutex._m) {
@@ -94,7 +100,7 @@ public:
     if (!std::is_signed<time_t>::value)
       throw std::runtime_error("Signed time_t type expected");
 
-    if (tct_cnd_init(&_c) != tct_thrd_success)
+    if (pthread_cond_init(&_c, NULL) != 0)
       throw std::runtime_error("Condition variable failed to initialize");
   }
 
@@ -103,38 +109,41 @@ public:
   ConditionVariable& operator=(const ConditionVariable&) = delete;
 
   virtual ~ConditionVariable() {
-    tct_cnd_destroy(&_c);
+    pthread_cond_destroy(&_c);
   }
 
   // Unblocks one thread (if any are waiting)
   void signal() {
-    if (tct_cnd_signal(&_c) != tct_thrd_success)
+    if (pthread_cond_signal(&_c) != 0)
       throw std::runtime_error("Condition variable failed to signal");
   }
 
   // Unblocks all waiting threads
   void broadcast() {
-    if (tct_cnd_broadcast(&_c) != tct_thrd_success)
+    if (pthread_cond_broadcast(&_c) != 0)
       throw std::runtime_error("Condition variable failed to broadcast");
   }
 
   void wait() {
-    if (tct_cnd_wait(&_c, _m) != tct_thrd_success)
+    if (pthread_cond_wait(&_c, _m) != 0)
       throw std::runtime_error("Condition variable failed to wait");
   }
 
+  // Returns true if signalled (or woken spuriously), false if the timeout
+  // elapsed.
   bool timedwait(double timeoutSecs) {
-    timespec ts;
-    if (timespec_get(&ts, TIME_UTC) != TIME_UTC) {
-      throw std::runtime_error("timespec_get failed");
+    // pthread_cond_timedwait() takes an absolute time on CLOCK_REALTIME.
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) != 0) {
+      throw std::runtime_error("clock_gettime failed");
     }
 
     ts = addSeconds(ts, timeoutSecs);
 
-    int res = tct_cnd_timedwait(&_c, _m, &ts);
-    if (res == tct_thrd_success) {
+    int res = pthread_cond_timedwait(&_c, _m, &ts);
+    if (res == 0) {
       return true;
-    } else if (res == tct_thrd_timedout) {
+    } else if (res == ETIMEDOUT) {
       return false;
     } else {
       throw std::runtime_error("Condition variable failed to timedwait");

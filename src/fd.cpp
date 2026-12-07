@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <atomic>
 #include <memory>
-#include "tinycthread.h"
+#include <pthread.h>
 #include "later.h"
 #include "callback_registry_table.h"
 
@@ -102,9 +102,9 @@ static void later_callback(void *arg) {
 
 // CONSIDER: if necessary to add method for HANDLES on Windows. Would be different code to SOCKETs.
 // TODO: implement re-usable background thread.
-static int wait_thread(void *arg) {
+static void *wait_thread(void *arg) {
 
-  tct_thrd_detach(tct_thrd_current());
+  pthread_detach(pthread_self());
 
   std::unique_ptr<ThreadArgs> args(static_cast<ThreadArgs *>(arg));
 
@@ -114,7 +114,7 @@ static int wait_thread(void *arg) {
     // Never wait for longer than ~1 second so we can check for cancellation
     waitFor = std::fmin(waitFor, 1.024);
     ready = LATER_POLL_FUNC(args->fds.data(), static_cast<LATER_NFDS_T>(args->fds.size()), static_cast<int>(waitFor * 1000));
-    if (!args->active->load()) return 1;
+    if (!args->active->load()) return NULL;
     if (ready) break;
   } while ((waitFor = args->timeout.diff_secs(Timestamp())) > 0);
 
@@ -129,7 +129,7 @@ static int wait_thread(void *arg) {
   int loop_id = args->loop;
   callbackRegistryTable.scheduleCallback(later_callback, static_cast<void *>(args.release()), 0, loop_id);
 
-  return 0;
+  return NULL;
 
 }
 
@@ -137,9 +137,9 @@ static SEXP execLater_fd_impl(const Rcpp::Function& callback, int num_fds, struc
 
   std::unique_ptr<ThreadArgs> args(new ThreadArgs(callback, num_fds, fds, timeout, loop_id, callbackRegistryTable));
   std::shared_ptr<std::atomic<bool>> active = args->active;
-  tct_thrd_t thr;
+  pthread_t thr;
 
-  if (tct_thrd_create(&thr, &wait_thread, static_cast<void *>(args.release())) != tct_thrd_success)
+  if (pthread_create(&thr, NULL, &wait_thread, static_cast<void *>(args.release())) != 0)
     Rcpp::stop("Thread creation failed");
 
   Rcpp::XPtr<std::shared_ptr<std::atomic<bool>>> xptr(new std::shared_ptr<std::atomic<bool>>(active), true);
@@ -151,9 +151,9 @@ static SEXP execLater_fd_impl(const Rcpp::Function& callback, int num_fds, struc
 static int execLater_fd_native(void (*func)(int *, void *), void *data, int num_fds, struct pollfd *fds, double timeout, int loop_id) {
 
   std::unique_ptr<ThreadArgs> args(new ThreadArgs(func, data, num_fds, fds, timeout, loop_id, callbackRegistryTable));
-  tct_thrd_t thr;
+  pthread_t thr;
 
-  return tct_thrd_create(&thr, &wait_thread, static_cast<void *>(args.release())) != tct_thrd_success;
+  return pthread_create(&thr, NULL, &wait_thread, static_cast<void *>(args.release())) != 0;
 
 }
 

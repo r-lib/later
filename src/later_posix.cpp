@@ -37,7 +37,7 @@ static int dummy_pipe_out = -1;
 static bool hot = false;
 // This mutex protects reading/writing of `hot` and of reading from/writing to
 // the pipe.
-static Mutex m(tct_mtx_plain);
+static Mutex m(Mutex::Plain);
 
 // The buffer we're using for the pipe. This doesn't have to be large,
 // in theory it only ever holds zero or one byte.
