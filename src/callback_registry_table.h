@@ -1,225 +1,130 @@
 #ifndef _CALLBACK_REGISTRY_TABLE_H_
 #define _CALLBACK_REGISTRY_TABLE_H_
 
-#include <Rcpp.h>
-#include <memory>
-#include "threadutils.h"
-#include "debug.h"
 #include "callback_registry.h"
-#include "later.h"
-
-using std::shared_ptr;
-using std::make_shared;
-
-class CallbackRegistryTable;
-extern CallbackRegistryTable callbackRegistryTable;
 
 // ============================================================================
 // Callback registry table
 // ============================================================================
 //
-// This class is used for accessing a registry by ID. The CallbackRegistries
-// also have a tree structure. The global loop/registry is the root. However,
-// there can also be trees that are independent of the global loop, if a loop
-// is created without a parent.
+// The table owns the CallbackRegistry of every event loop and finds it by
+// loop id. The registries also form trees. The global loop is the root of
+// one. A loop that is created without a parent is the root of another.
 //
-// The operations on this class are thread-safe, because they might be used to
-// from another thread.
+// One recursive mutex guards the table and every registry in it. If each
+// registry had its own lock, some operations would take locks down the tree
+// and some up the tree, and two threads could deadlock.
 //
-class CallbackRegistryTable {
+// Every function here takes a loop id and looks the registry up with the
+// mutex held. No function gives out a CallbackRegistry pointer, because any
+// R code that runs can remove a registry: a callback, a finalizer that runs
+// during an allocation, or an interrupt check. Loops are only removed on the
+// main thread and R does not use an id twice, so a lookup that fails means
+// that the loop is gone.
+//
+// The functions are thread-safe. Those marked "main thread only" call the R
+// API or release R objects.
+//
+// No function holds the mutex while it does something that can longjmp (an
+// R error, an R allocation or an interrupt check). A longjmp would skip the
+// unlock, and every background thread that schedules a callback would then
+// block forever.
 
-  // Basically a struct that keeps track of a registry and whether or an R loop
-  // object references it.
-  class RegistryHandle {
-  public:
-    RegistryHandle(std::shared_ptr<CallbackRegistry> registry, bool r_ref_exists)
-      : registry(registry), r_ref_exists(r_ref_exists) {
-    };
-    // Need to declare a copy constructor. Needed because pre-C++11 std::map
-    // doesn't have an .emplace() method.
-    RegistryHandle() = default;
+// Call once, from R_init_later(), before any other function here. Returns 0
+// on success.
+int registry_table_init(void);
 
-    std::shared_ptr<CallbackRegistry> registry;
-    bool r_ref_exists;
-  };
+int registry_table_exists(int id);
 
-public:
-  CallbackRegistryTable() : mutex(Mutex::Recursive), condvar(mutex)  {
-  }
+typedef enum {
+  REGISTRY_CREATE_OK,
+  REGISTRY_CREATE_EXISTS,    // A loop with this id exists already.
+  REGISTRY_CREATE_NO_PARENT, // The parent loop does not exist.
+  REGISTRY_CREATE_NO_MEMORY
+} RegistryCreateStatus;
 
-  bool exists(int id) {
-    Guard guard(&mutex);
-    return (registries.find(id) != registries.end());
-  }
+// Creates the registry for a new loop. If `parent_id` is -1, the loop has no
+// parent. The caller raises the R error if the status is not
+// REGISTRY_CREATE_OK. Main thread only.
+RegistryCreateStatus registry_table_create(int id, int parent_id);
 
-  // Create a new CallbackRegistry. If parent_id is -1, then there is no parent.
-  void create(int id, int parent_id) {
-    ASSERT_MAIN_THREAD()
-    Guard guard(&mutex);
+// Removes a loop and destroys the callbacks that are still in its queue. Its
+// children no longer have a parent. Returns 0 if the loop does not exist.
+// Main thread only.
+int registry_table_remove(int id);
 
-    if (exists(id)) {
-      Rcpp::stop("Can't create event loop %d because it already exists.", id);
-    }
+// Call when the R loop handle that refers to a loop is destroyed. If the loop
+// exists and this is the first such call for it, removes the loops that can
+// now go (see registry_table_prune()) and returns 1. If not, returns 0.
+// Main thread only.
+int registry_table_notify_r_ref_deleted(int id);
 
-    // Each new registry is passed our mutex and condvar. These serve as a
-    // shared lock across all CallbackRegistries and this
-    // CallbackRegistryTable. If each registry had a separate lock, some
-    // routines would recursively acquire a lock downward in the
-    // CallbackRegistry tree, and some recursively acquire a lock upward;
-    // without a shared lock, if these things happen at the same time from
-    // different threads, it could deadlock.
-    shared_ptr<CallbackRegistry> registry = make_shared<CallbackRegistry>(id, &mutex, &condvar);
+// Removes each loop that has no R loop handle and that either is empty or has
+// no parent. A loop with no parent and no handle can never run, so it does not
+// have to be empty. Main thread only.
+void registry_table_prune(void);
 
-    if (parent_id != -1) {
-      shared_ptr<CallbackRegistry> parent = getRegistry(parent_id);
-      if (parent == nullptr) {
-        Rcpp::stop("Can't create registry. Parent with id %d does not exist.", parent_id);
-      }
-      registry->parent = parent;
-      parent->children.push_back(registry);
-    }
+// Schedules an R function to run on a loop `secs` seconds from now. `node` is
+// what later_preserve(func) returned. Returns the callback id. Returns 0 if
+// the loop does not exist or memory could not be allocated: the caller still
+// owns `node` and must release it. Main thread only.
+uint64_t registry_table_schedule_r(int loop_id, SEXP func, SEXP node, double secs);
 
-    // Would be better to use .emplace() to avoid copy-constructor, but that
-    // requires C++11.
-    registries[id] = RegistryHandle(registry, true);
-  }
+// Schedules a C function to run on a loop `secs` seconds from now. Returns the
+// callback id, or 0 if the loop does not exist or memory could not be
+// allocated. Can be called on any thread, so it never raises an R error.
+uint64_t registry_table_schedule_c(int loop_id, void (*func)(void *), void *data, double secs);
 
-  // Returns a shared_ptr to the registry. If the registry is not present in
-  // the table, or if the target CallbackRegistry has already been deleted,
-  // then the shared_ptr is empty.
-  shared_ptr<CallbackRegistry> getRegistry(int id) {
-    Guard guard(&mutex);
-    if (!exists(id)) {
-      return shared_ptr<CallbackRegistry>();
-    }
-    // If the target of the shared_ptr has been deleted, then this is an empty
-    // shared_ptr.
-    return registries[id].registry;
-  }
+// Removes a callback from the queue of a loop and destroys it. Returns 0 if
+// the loop or the callback does not exist. Main thread only.
+int registry_table_cancel(int loop_id, uint64_t callback_id);
 
-  uint64_t scheduleCallback(void (*func)(void*), void* data, double delaySecs, int loop_id) {
-    // This method can be called from any thread
-    Guard guard(&mutex);
+// The earliest timestamp in the queue of a loop, and in the queues of its
+// descendants if `recursive`. Returns 1 and writes *out if there is one.
+// Returns 0 and leaves *out as it is if nothing is queued or the loop does not
+// exist.
+int registry_table_next_timestamp(int loop_id, int recursive, Timestamp *out);
 
-    shared_ptr<CallbackRegistry> registry = getRegistry(loop_id);
-    if (registry == nullptr) {
-      return 0;
-    }
-    return doExecLater(registry, func, data, delaySecs, true);
-  }
+// Returns 1 if a loop has nothing queued and no later_fd() wait in progress,
+// or if it does not exist. Does not look at its children.
+int registry_table_empty(int loop_id);
 
-  // This is called when the R loop handle referring to a CallbackRegistry is
-  // destroyed. Returns true if the CallbackRegistry exists and this function
-  // has not previously been called on it; false otherwise.
-  bool notifyRRefDeleted(int id) {
-    ASSERT_MAIN_THREAD()
-    Guard guard(&mutex);
+// Moves the next callback of a loop into *out if it is ready to run at `now`.
+// The caller owns the callback and must destroy it. Returns 0 if nothing is
+// ready or the loop does not exist. Main thread only.
+int registry_table_pop(int loop_id, const Timestamp *now, Callback *out);
 
-    if (!exists(id)) {
-      return false;
-    }
+// Blocks until a callback of a loop or one of its descendants is ready to
+// run, or `timeout_secs` have passed. A negative or infinite timeout means no
+// limit. Returns 1 if a callback is ready, and 0 if not or if the loop was
+// removed during the wait.
+//
+// Checks for user interrupts, with the mutex released, so it can longjmp.
+// Main thread only. Do not call it with the mutex held.
+int registry_table_wait(int loop_id, double timeout_secs);
 
-    if (registries[id].r_ref_exists) {
-      registries[id].r_ref_exists = false;
-      this->pruneRegistries();
-      return true;
-    } else {
-      return false;
-    }
-  }
+// To run the children of a loop, in order of id, when callbacks can add and
+// remove loops at each step:
+//
+//   const int last = registry_table_last_child(id);
+//   int child = -1;
+//   while ((child = registry_table_next_child(id, child)) >= 0 && child <= last)
+//     ...
+//
+// registry_table_next_child() returns the smallest id of a child of `id`
+// that is larger than `after`. registry_table_last_child() returns the
+// largest id of a child of `id`. Both return -1 if there is no such child or
+// the loop `id` does not exist.
+int registry_table_next_child(int id, int after);
+int registry_table_last_child(int id);
 
-  // Iterate over all registries, and remove a registry when:
-  // * If the loop has a parent:
-  //   * There's no R loop object referring to it, AND the registry is empty.
-  // * If the loop does not have a parent:
-  //   * There's no R loop object referring to it. (Dont' need the registry to
-  //     be empty, because if there's no parent and no R reference to the loop,
-  //     there is no way to execute callbacks in the registry.)
-  void pruneRegistries() {
-    ASSERT_MAIN_THREAD()
-    Guard guard(&mutex);
+// Adds `delta` to the number of later_fd() waits in progress for a loop. Returns
+// 0 if the loop does not exist. Can be called on any thread.
+int registry_table_fd_waits_add(int loop_id, int delta);
 
-    std::map<int, RegistryHandle>::iterator it = registries.begin();
+// The queue of a loop, as a list with one element for each callback in the
+// order in which they would run. See callback_r_representation(). Returns
+// R_NilValue if the loop does not exist. Allocates. Main thread only.
+SEXP registry_table_list(int loop_id);
 
-    // Iterate over all registries. Remove under the following conditions:
-    // * There are no more R loop handle references to the registry, AND
-    // * The registry is empty, OR the registry has no parent.
-    // This logic is equivalent to the logic describing the function, just in
-    // a different order.
-    //
-    // std::map are sorted, and children always have a larger ID than their
-    // parents. Because of this, if there is a case where initially a child does
-    // not have any R refs, but the parent does have an R ref, then the parent's
-    // R ref is deleted, both will removed in a single pass.
-    while (it != registries.end()) {
-      if (!it->second.r_ref_exists &&
-          (it->second.registry->empty() || it->second.registry->parent == nullptr))
-      {
-        // Need to increment iterator before removing the registry; otherwise
-        // the iterator will be invalid.
-        int id = it->first;
-        it++;
-        remove(id);
-      } else {
-        it++;
-      }
-    }
-  }
-
-  // Remove a callback registry from the table
-  bool remove(int id) {
-    // Removal is always called from the main thread.
-    ASSERT_MAIN_THREAD()
-    Guard guard(&mutex);
-
-    shared_ptr<CallbackRegistry> registry = getRegistry(id);
-    if (registry == nullptr) {
-      return false;
-    }
-
-    // Deregister this object from its parent. Do it here instead of the in the
-    // CallbackRegistry destructor, for two reasons: One is that we can be 100%
-    // sure that the deregistration happens right now (it's possible that the
-    // object's destructor won't run yet, because someone else has a shared_ptr
-    // to it). Second, we can't reliably use a shared_ptr to the object from
-    // inside its destructor; we need to some pointer comparison, but by the
-    // time the destructor runs, you can't run shared_from_this() in the object,
-    // because there are no more shared_ptrs to it.
-    shared_ptr<CallbackRegistry> parent = registry->parent;
-    if (parent != nullptr) {
-      // Remove this registry from the parent's list of children.
-      for (std::vector<shared_ptr<CallbackRegistry> >::iterator it = parent->children.begin();
-           it != parent->children.end();
-          )
-      {
-        if (*it == registry) {
-          parent->children.erase(it);
-          break;
-        } else {
-          ++it;
-        }
-      }
-    }
-
-    // Tell the children that they no longer have a parent.
-    for (std::vector<std::shared_ptr<CallbackRegistry> >::iterator it = registry->children.begin();
-         it != registry->children.end();
-         ++it)
-    {
-      (*it)->parent.reset();
-    }
-
-    registries.erase(id);
-
-    return true;
-  }
-
-private:
-  std::map<int, RegistryHandle> registries;
-  Mutex mutex;
-  ConditionVariable condvar;
-
-};
-
-
-#endif
+#endif // _CALLBACK_REGISTRY_TABLE_H_
