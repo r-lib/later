@@ -128,35 +128,35 @@
 <span id="cb7-22"><a href="#cb7-22" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 <p>Create your own subclass, implementing a custom constructor plus the <code>execute</code> and <code>complete</code> methods.</p>
 <p>It’s critical that the code in your <code>execute</code> method not mutate any R data structures, call any R code, or cause any R allocations, as it will execute in a background thread where such operations are unsafe. You can, however, perform such operations in the constructor (assuming you perform construction only from the main R thread) and <code>complete</code> method. Pass values between the constructor and methods using fields.</p>
-<pre class="rcpp"><code>#include &lt;Rcpp.h&gt;
-#include &lt;later_api.h&gt;
-
-class MyTask : public later::BackgroundTask {
-public:
-  MyTask(Rcpp::NumericVector vec) :
-    inputVals(Rcpp::as&lt;std::vector&lt;double&gt; &gt;(vec)) {
-  }
-
-protected:
-  void execute() {
-    double sum = 0;
-    for (std::vector&lt;double&gt;::const_iterator it = inputVals.begin();
-      it != inputVals.end();
-      it++) {
-
-      sum += *it;
-    }
-    result = sum / inputVals.size();
-  }
-
-  void complete() {
-    Rprintf("Result is %f\n", result);
-  }
-
-private:
-  std::vector&lt;double&gt; inputVals;
-  double result;
-};</code></pre>
+<div class="sourceCode" id="cb8"><pre class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;Rcpp.h&gt;</span></span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;later_api.h&gt;</span></span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a></span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a><span class="kw">class</span> MyTask <span class="op">:</span> <span class="kw">public</span> later<span class="op">::</span>BackgroundTask <span class="op">{</span></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="kw">public</span><span class="op">:</span></span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a>  MyTask<span class="op">(</span>Rcpp<span class="op">::</span>NumericVector vec<span class="op">)</span> <span class="op">:</span></span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a>    inputVals<span class="op">(</span>Rcpp<span class="op">::</span>as<span class="op">&lt;</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;</span> <span class="op">&gt;(</span>vec<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a></span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="kw">protected</span><span class="op">:</span></span>
+<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a>  <span class="dt">void</span> execute<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a>    <span class="dt">double</span> sum <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb8-13"><a href="#cb8-13" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;::</span>const_iterator it <span class="op">=</span> inputVals<span class="op">.</span>begin<span class="op">();</span></span>
+<span id="cb8-14"><a href="#cb8-14" tabindex="-1"></a>      it <span class="op">!=</span> inputVals<span class="op">.</span>end<span class="op">();</span></span>
+<span id="cb8-15"><a href="#cb8-15" tabindex="-1"></a>      it<span class="op">++)</span> <span class="op">{</span></span>
+<span id="cb8-16"><a href="#cb8-16" tabindex="-1"></a></span>
+<span id="cb8-17"><a href="#cb8-17" tabindex="-1"></a>      sum <span class="op">+=</span> <span class="op">*</span>it<span class="op">;</span></span>
+<span id="cb8-18"><a href="#cb8-18" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb8-19"><a href="#cb8-19" tabindex="-1"></a>    result <span class="op">=</span> sum <span class="op">/</span> inputVals<span class="op">.</span>size<span class="op">();</span></span>
+<span id="cb8-20"><a href="#cb8-20" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb8-21"><a href="#cb8-21" tabindex="-1"></a></span>
+<span id="cb8-22"><a href="#cb8-22" tabindex="-1"></a>  <span class="dt">void</span> complete<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb8-23"><a href="#cb8-23" tabindex="-1"></a>    Rprintf<span class="op">(</span><span class="st">"Result is </span><span class="sc">%f\n</span><span class="st">"</span><span class="op">,</span> result<span class="op">);</span></span>
+<span id="cb8-24"><a href="#cb8-24" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb8-25"><a href="#cb8-25" tabindex="-1"></a></span>
+<span id="cb8-26"><a href="#cb8-26" tabindex="-1"></a><span class="kw">private</span><span class="op">:</span></span>
+<span id="cb8-27"><a href="#cb8-27" tabindex="-1"></a>  <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;</span> inputVals<span class="op">;</span></span>
+<span id="cb8-28"><a href="#cb8-28" tabindex="-1"></a>  <span class="dt">double</span> result<span class="op">;</span></span>
+<span id="cb8-29"><a href="#cb8-29" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
 <p>To run the task, <code>new</code> up your subclass and call <code>begin()</code>, e.g. <code>(new MyTask(vec))-&gt;begin()</code>. There’s no need to keep track of the pointer; the task object will delete itself when the task is complete.</p>
 <div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="sc">/</span><span class="er">/</span> [[Rcpp<span class="sc">::</span>export]]</span>
 <span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>void <span class="fu">asyncMean</span>(Rcpp<span class="sc">::</span>NumericVector data) {</span>
