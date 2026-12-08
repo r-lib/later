@@ -18,6 +18,8 @@
 
   * On Linux, gcc 4.9 or later is now needed to build the package (for `<stdatomic.h>`).
 
+* `later_api.h` can now be included from C code as well as C++. It has a C API: `later_exec()`, `later_fd_exec()` and `later_api_version_runtime()`, plus the new `later_background_task()`, which is the C equivalent of the `BackgroundTask` class. The C++ interface (`later::later()`, `later::later_fd()`, `later::apiVersionRuntime()` and `later::BackgroundTask`) is unchanged, and is now a wrapper around the C API. See the "Using later from C and C++" vignette.
+
 * Threading now uses POSIX threads (`<pthread.h>`) directly on all platforms, including Windows (via winpthreads). The vendored TinyCThread library has been removed (#273).
 
 * Fixed #274: function pointer typedefs in `later_api.h` did not match the return types of `execLaterNative2()` and `execLaterFdNative()`, causing UBSAN failures in instrumented builds of downstream packages (#275).
