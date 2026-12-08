@@ -152,7 +152,7 @@ can, however, perform such operations in the constructor (assuming you
 perform construction only from the main R thread) and `complete` method.
 Pass values between the constructor and methods using fields.
 
-``` rcpp
+``` cpp
 #include <Rcpp.h>
 #include <later_api.h>
 
