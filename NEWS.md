@@ -6,8 +6,6 @@
 
   * When a callback destroys another loop that is part of the same `run_now()`, the callbacks of that loop are dropped at once. Previously, those that were due could still run in that pass.
 
-  * At the idle console, an interrupt in a callback now prints "later: exception occurred while executing callback.", the same line as for an error.
-
   * The C function behind `later::later_fd()` no longer throws a C++ exception if the loop does not exist. It reports the failure with its return value.
 
   * An argument that is not valid, such as `later(f, delay = "a")`, now gives an error message from later and not from Rcpp.
