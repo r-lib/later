@@ -28,13 +28,19 @@ typedef struct {
 // on success.
 int timer_init(Timer *timer, void (*callback)(void));
 
-// Stops the background thread and waits for it to end. Call once, from
-// R_unload_later(). Do not use the timer again.
+// Stops the background thread and waits for it to end. The timer stays
+// valid, but timer_set() does nothing from now on. Can be called more than
+// once.
+void timer_stop(Timer *timer);
+
+// Stops the timer, then frees its mutex and condition variable. Call once,
+// from R_unload_later(). Do not use the timer again.
 void timer_destroy(Timer *timer);
 
 // Schedules the timer to fire next at the specified time. If the timer is
 // currently scheduled to fire, that will be overwritten with this one (the
-// timer only tracks one timestamp at a time). Can be called on any thread.
+// timer only tracks one timestamp at a time). Does nothing if the timer is
+// stopped. Can be called on any thread.
 void timer_set(Timer *timer, Timestamp when);
 
 #endif // _WIN32

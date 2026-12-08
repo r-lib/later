@@ -147,19 +147,22 @@ test_that("a cancelled later_fd() wait releases its function and its handle", {
   )
   gc()
   expect_false(collected)
+  expect_false(loop_empty())
 
-  # The function is released at once, while the wait is still in progress.
+  # The cancel releases the function itself. It does not wait for the wait
+  # thread, which finds the cancel up to a second later.
   expect_true(cancel())
   gc()
   expect_true(collected)
-  expect_false(loop_empty())
 
-  # The handle that the canceller holds is collected while the wait is still
-  # in progress.
+  # The handle that the canceller holds can be collected before the wait
+  # thread ends.
   rm(cancel)
   gc()
 
-  # The wait ends within about a second.
+  # The wait ends within about a second. No expectation says that the loop is
+  # not empty between the cancel and here: on a slow machine, or with
+  # valgrind, the wait thread can end at any point after the cancel.
   end <- Sys.time() + 5
   while (!loop_empty() && Sys.time() < end) {
     Sys.sleep(0.05)

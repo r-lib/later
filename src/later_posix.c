@@ -72,10 +72,34 @@ static void fd_on(void) {
 }
 
 static Timer timer;
+// The process that owns the timer, from later_posix_init() to
+// later_posix_fini(); 0 at other times. A forked child has a copy of the
+// timer, but not the timer thread.
+static pid_t timer_pid = 0;
 
 int later_posix_init(void) {
-  return timer_init(&timer, fd_on);
+  if (timer_init(&timer, fd_on) != 0)
+    return 1;
+  timer_pid = getpid();
+  return 0;
 }
+
+// Ends the timer thread when the process exits. R does not unload packages
+// at exit, so R_unload_later() does not run, and a thread that still exists
+// then is reported by valgrind as a possible leak. The mutex and the
+// condition variable stay valid: a thread of another package can still
+// schedule a callback during exit, which gets as far as timer_set().
+//
+// This also runs when the shared object is unloaded, after
+// R_unload_later(), and then does nothing. A forked child must not wait for
+// a thread that it does not have.
+#ifdef __GNUC__
+__attribute__((destructor))
+static void stop_timer_at_exit(void) {
+  if (timer_pid != 0 && timer_pid == getpid())
+    timer_stop(&timer);
+}
+#endif
 
 // Finds the next event in a registry and, if there is one, sets the timer,
 // which makes the file descriptor ready when the event is due.
@@ -185,6 +209,7 @@ static void child_proc_after_fork(void) {
 
 void later_posix_fini(void) {
   // Stop the timer thread first: it writes to the pipe.
+  timer_pid = 0;
   timer_destroy(&timer);
 
   // R must not call the input handlers after the code of this package is
