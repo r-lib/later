@@ -62,7 +62,7 @@
 <li>
 <code>timer_posix.*</code>, <code>timestamp_{unix,win32}.*</code>, <code>fd.*</code> — platform support</li>
 <li>
-<code>tinycthread.c/h</code> — vendored threading library (see “Gotchas”)</li>
+<code>threadutils.h</code> — C++ mutex / condition variable wrappers over POSIX threads (see “Gotchas”)</li>
 <li>
 <code>wref.c</code> — weak references; <code>init.c</code> — native routine registration</li>
 <li>
@@ -94,7 +94,7 @@
 <div class="section level2">
 <h2 id="conventions-and-gotchas">Conventions and gotchas<a class="anchor" aria-label="anchor" href="#conventions-and-gotchas"></a></h2>
 <ul><li>
-<strong>Threading:</strong> threads come from the vendored tinycthread, whose exported symbols are renamed with a <code>tct_</code> prefix to avoid clashing with system C11 <code>&lt;threads.h&gt;</code> symbols at link time. <code>src/badthreads.h</code> deliberately poisons all C11 threads.h names so they fail at compile time. Do <strong>not</strong> include <code>&lt;threads.h&gt;</code> or use <code>thread_local</code> (a C23 keyword). See <code>src/README.md</code>.</li>
+<strong>Threading:</strong> threads are POSIX threads (<code>&lt;pthread.h&gt;</code>) on every platform, including Windows (winpthreads, linked via <code>$(SHLIB_PTHREAD_FLAGS)</code> in <code>Makevars.win</code>). Do <strong>not</strong> include C11 <code>&lt;threads.h&gt;</code>: macOS does not ship it.</li>
 <li>
 <strong>C++ exceptions in callbacks:</strong> downstream packages schedule native callbacks whose bodies are C++ and may throw. These must be caught at the invocation leaf (see <code>callback_registry.h</code>) and converted to R errors — letting an exception unwind into a C frame is UB and crashes R (issues #191, #241). Preserve this behavior.</li>
 <li>

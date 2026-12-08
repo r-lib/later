@@ -14,12 +14,6 @@
   Copyright holder, funder.
   [![ROR](https://raw.githubusercontent.com/ror-community/ror-logos/main/ror-icon-rgb.svg)](https://ror.org/03wc8by49)
 
-- **Marcus Geelnard**. Contributor, copyright holder.  
-  TinyCThread library, https://tinycthread.github.io/
-
-- **Evan Nemerson**. Contributor, copyright holder.  
-  TinyCThread library, https://tinycthread.github.io/
-
 ## Citation
 
 Source:
