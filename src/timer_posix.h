@@ -33,10 +33,6 @@ int timer_init(Timer *timer, void (*callback)(void));
 // once.
 void timer_stop(Timer *timer);
 
-// Stops the timer, then frees its mutex and condition variable. Call once,
-// from R_unload_later(). Do not use the timer again.
-void timer_destroy(Timer *timer);
-
 // Schedules the timer to fire next at the specified time. If the timer is
 // currently scheduled to fire, that will be overwritten with this one (the
 // timer only tracks one timestamp at a time). Does nothing if the timer is

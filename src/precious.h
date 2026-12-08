@@ -8,13 +8,10 @@
 // them. Insertion and removal are O(1), where removal with R_ReleaseObject()
 // is O(n).
 //
-// All four functions must be called on the main R thread.
+// All three functions must be called on the main R thread.
 
 // Call once, from R_init_later().
 void later_precious_init(void);
-
-// Call once, from R_unload_later().
-void later_precious_fini(void);
 
 // Protects `x` from garbage collection. Returns the node to give to
 // later_release(). TAG(node) is `x`.

@@ -72,9 +72,8 @@ static void fd_on(void) {
 }
 
 static Timer timer;
-// The process that owns the timer, from later_posix_init() to
-// later_posix_fini(); 0 at other times. A forked child has a copy of the
-// timer, but not the timer thread.
+// The process that owns the timer; 0 before later_posix_init(). A forked
+// child has a copy of the timer, but not the timer thread.
 static pid_t timer_pid = 0;
 
 int later_posix_init(void) {
@@ -83,23 +82,6 @@ int later_posix_init(void) {
   timer_pid = getpid();
   return 0;
 }
-
-// Ends the timer thread when the process exits. R does not unload packages
-// at exit, so R_unload_later() does not run, and a thread that still exists
-// then is reported by valgrind as a possible leak. The mutex and the
-// condition variable stay valid: a thread of another package can still
-// schedule a callback during exit, which gets as far as timer_set().
-//
-// This also runs when the shared object is unloaded, after
-// R_unload_later(), and then does nothing. A forked child must not wait for
-// a thread that it does not have.
-#ifdef __GNUC__
-__attribute__((destructor))
-static void stop_timer_at_exit(void) {
-  if (timer_pid != 0 && timer_pid == getpid())
-    timer_stop(&timer);
-}
-#endif
 
 // Finds the next event in a registry and, if there is one, sets the timer,
 // which makes the file descriptor ready when the event is due.
@@ -207,16 +189,20 @@ static void child_proc_after_fork(void) {
   remove_input_handlers();
 }
 
-void later_posix_fini(void) {
-  // Stop the timer thread first: it writes to the pipe.
-  timer_pid = 0;
-  timer_destroy(&timer);
-
-  // R must not call the input handlers after the code of this package is
-  // unloaded. If the pipe is readable at that point, because a callback is
-  // due, R calls the handler the next time that it waits for input.
-  remove_input_handlers();
+// Runs at process exit, and if the shared object is unloaded (only by an
+// explicit dyn.unload(), for example pkgload::unload()). Stops the timer
+// thread, then removes the input handlers, so that nothing calls code that
+// is no longer in memory. A forked child does not have the timer thread, so
+// it does nothing.
+#ifdef __GNUC__
+__attribute__((destructor))
+static void later_posix_cleanup(void) {
+  if (timer_pid != 0 && timer_pid == getpid()) {
+    timer_stop(&timer);
+    remove_input_handlers();
+  }
 }
+#endif
 
 void ensureAutorunnerInitialized(void) {
   if (!initialized) {

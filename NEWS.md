@@ -12,7 +12,7 @@
 
   * Fixed in `later_fd()`: a memory leak if the wait thread could not be created, a memory leak if the loop was destroyed during the wait, and the release of the R function on the wait thread when a wait was cancelled.
 
-  * Fixed a possible crash after the package was unloaded, for example by `pkgload::load_all()`, when a callback was due. Unloading now stops the timer thread and removes the input handlers. This does not apply to Windows.
+  * Fixed a possible crash after the shared object of the package was unloaded, for example by `pkgload::unload()`, when a callback was due. The input handlers are now removed at that point. This does not apply to Windows.
 
   * On Linux, gcc 4.9 or later is now needed to build the package (for `<stdatomic.h>`).
 

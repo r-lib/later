@@ -9,9 +9,9 @@
 #include "precious.h"
 #include "callback_registry_table.h"
 
-// This file registers the native routines and holds the two functions that R
-// calls when it loads and unloads the package. Each .Call function is defined
-// in the file that holds the code that it calls.
+// This file registers the native routines and holds the function that R
+// calls when it loads the package. Each .Call function is defined in the file
+// that holds the code that it calls.
 
 /* .Call calls */
 SEXP _later_ensureInitialized(void);
@@ -65,9 +65,7 @@ int apiVersion(void);
 
 void R_init_later(DllInfo *dll) {
   R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
-  // TRUE, so that R finds R_unload_later(): it looks for that function by
-  // name in the shared object, and with FALSE it never calls it.
-  R_useDynamicSymbols(dll, TRUE);
+  R_useDynamicSymbols(dll, FALSE);
   R_forceSymbols(dll, TRUE);
   R_RegisterCCallable("later", "execLaterNative2", (DL_FUNC)&execLaterNative2);
   R_RegisterCCallable("later", "execLaterFdNative",(DL_FUNC)&execLaterFdNative);
@@ -85,19 +83,4 @@ void R_init_later(DllInfo *dll) {
     Rf_error("later: could not initialize the timer");
   }
 #endif
-}
-
-// R calls this function from library.dynam.unload(), which is what
-// pkgload::load_all() and devtools::test() use each time that they load the
-// package again. The code of the package is not in memory afterwards. So
-// nothing may be left that calls it: not the timer thread, and not R's input
-// handlers.
-void R_unload_later(DllInfo *dll) {
-  (void) dll;
-#ifndef _WIN32
-  later_posix_fini();
-#endif
-  // The functions of the callbacks that are still in a queue can now be
-  // collected.
-  later_precious_fini();
 }

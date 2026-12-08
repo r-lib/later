@@ -84,15 +84,6 @@ void timer_stop(Timer *timer) {
   }
 }
 
-void timer_destroy(Timer *timer) {
-  // Must stop background thread before cleaning up condition variable and
-  // mutex. Calling pthread_cond_destroy on a condvar that's being waited
-  // on results in undefined behavior--on Fedora 25+ it hangs.
-  timer_stop(timer);
-  pthread_cond_destroy(&timer->cond);
-  pthread_mutex_destroy(&timer->mutex);
-}
-
 void timer_set(Timer *timer, Timestamp when) {
   pthread_mutex_lock(&timer->mutex);
 

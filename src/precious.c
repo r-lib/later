@@ -11,11 +11,6 @@ void later_precious_init(void) {
   R_PreserveObject(later_precious);
 }
 
-void later_precious_fini(void) {
-  R_ReleaseObject(later_precious);
-  later_precious = NULL;
-}
-
 SEXP later_preserve(SEXP x) {
   PROTECT(x);
   SEXP tail = CDR(later_precious);

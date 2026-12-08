@@ -65,9 +65,6 @@ uint64_t do_exec_later_c(int loop_id, void (*callback)(void *), void *data, doub
 #ifndef _WIN32
 // Call once, from R_init_later(). Returns 0 on success.
 int later_posix_init(void);
-// Call once, from R_unload_later(). Stops the timer thread, waits for it to
-// end, and removes the input handlers. Main thread only.
-void later_posix_fini(void);
 #endif
 
 #endif // _LATER_H_
