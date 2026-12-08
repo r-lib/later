@@ -44,7 +44,7 @@ class CallbackRegistryTable {
   };
 
 public:
-  CallbackRegistryTable() : mutex(tct_mtx_plain | tct_mtx_recursive), condvar(mutex)  {
+  CallbackRegistryTable() : mutex(Mutex::Recursive), condvar(mutex)  {
   }
 
   bool exists(int id) {

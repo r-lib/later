@@ -7,8 +7,8 @@
 
 // For debug.h
 #if defined(DEBUG_THREAD)
-tct_thrd_t __main_thread__;
-tct_thrd_t __background_thread__;
+pthread_t __main_thread__;
+pthread_t __background_thread__;
 #endif
 
 

@@ -2,9 +2,9 @@
 
 #include "timer_posix.h"
 
-int Timer::bg_main_func(void* data) {
+void* Timer::bg_main_func(void* data) {
   reinterpret_cast<Timer*>(data)->bg_main();
-  return 0;
+  return NULL;
 }
 
 void Timer::bg_main() {
@@ -45,7 +45,7 @@ void Timer::bg_main() {
 }
 
 Timer::Timer(const std::function<void ()>& callback) :
-  callback(callback), mutex(tct_mtx_recursive), cond(mutex), stopped(false) {
+  callback(callback), mutex(Mutex::Recursive), cond(mutex), stopped(false) {
 }
 
 Timer::~Timer() {
@@ -60,7 +60,7 @@ Timer::~Timer() {
       this->cond.signal();
     }
 
-    tct_thrd_join(*this->bgthread, NULL);
+    pthread_join(*this->bgthread, NULL);
   }
 }
 
@@ -69,8 +69,8 @@ void Timer::set(const Timestamp& timestamp) {
 
   // If the thread has not yet been created, created it.
   if (!this->bgthread.has_value()) {
-    tct_thrd_t thread;
-    tct_thrd_create(&thread, &bg_main_func, this);
+    pthread_t thread;
+    pthread_create(&thread, NULL, &bg_main_func, this);
     this->bgthread = thread;
   }
 
