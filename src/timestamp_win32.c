@@ -1,6 +1,8 @@
+// Included on every platform: ISO C does not allow a file with no declarations.
+#include "timestamp.h"
+
 #ifdef _WIN32
 
-#include "timestamp.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 

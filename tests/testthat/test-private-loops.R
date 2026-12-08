@@ -499,3 +499,251 @@ test_that("esoteric error handlers", {
     })
   })
 })
+
+# The tests from here on create loops. They come after the test above, which
+# has the id of a loop in its snapshot.
+
+test_that("An error in a child loop restores the current loop and keeps the queue", {
+  parent <- create_loop(parent = NULL)
+  child <- create_loop(parent = parent)
+  other <- create_loop(parent = NULL)
+  ran <- character()
+
+  later(function() ran <<- c(ran, "parent"), loop = parent)
+  later(function() stop("child boom"), loop = child)
+  later(function() ran <<- c(ran, "child 1"), loop = child)
+  later(function() ran <<- c(ran, "child 2"), loop = child)
+
+  # The current loop is neither the loop that runs nor the loop of the
+  # callback that fails.
+  with_loop(other, {
+    expect_error(run_now(loop = parent), "child boom")
+    expect_identical(current_loop(), other)
+  })
+  expect_identical(current_loop(), global_loop())
+  expect_identical(ran, "parent")
+  expect_false(loop_empty(child))
+
+  # The callbacks that follow the one that failed are still there, and a
+  # second run takes them in order.
+  with_loop(other, {
+    expect_true(run_now(loop = parent))
+    expect_identical(current_loop(), other)
+  })
+  expect_identical(ran, c("parent", "child 1", "child 2"))
+  expect_true(loop_empty(child))
+
+  # The loops run as before.
+  later(function() ran <<- c(ran, "again"), loop = child)
+  expect_true(run_now(loop = parent))
+  expect_identical(ran, c("parent", "child 1", "child 2", "again"))
+})
+
+test_that("Functions are released after a run, an error, a cancel and a destroy", {
+  # Schedules a function, with `schedule()`, that keeps an object alive.
+  # Returns a function that reports whether that object has been collected.
+  track <- function(schedule) {
+    collected <- FALSE
+    schedule(
+      local({
+        reg.finalizer(environment(), function(e) collected <<- TRUE)
+        function() NULL
+      })
+    )
+    function() {
+      gc()
+      collected
+    }
+  }
+  loop <- create_loop(parent = NULL)
+
+  # Normal run
+  released <- track(function(f) later(f, loop = loop))
+  expect_false(released())
+  expect_true(run_now(loop = loop))
+  expect_true(released())
+
+  # The callback raises an error
+  released <- track(function(f) {
+    later(
+      function() {
+        f()
+        stop("boom")
+      },
+      loop = loop
+    )
+  })
+  expect_false(released())
+  outcome <- tryCatch(
+    {
+      run_now(loop = loop)
+      "returned"
+    },
+    error = function(e) conditionMessage(e)
+  )
+  expect_identical(outcome, "boom")
+  expect_true(released())
+  expect_true(loop_empty(loop))
+
+  # Cancel
+  cancel <- NULL
+  released <- track(function(f) cancel <<- later(f, 10, loop = loop))
+  expect_false(released())
+  expect_true(cancel())
+  expect_true(released())
+
+  # The loop is destroyed with the callback in its queue
+  released <- track(function(f) later(f, 10, loop = loop))
+  expect_false(released())
+  expect_true(destroy_loop(loop))
+  expect_true(released())
+
+  # The loop does not exist: nothing is scheduled
+  released <- track(function(f) {
+    expect_error(execLater(f, 0, loop$id), "CallbackRegistry does not exist")
+  })
+  expect_true(released())
+})
+
+test_that("A callback can destroy a sibling loop that has callbacks queued", {
+  parent <- create_loop(parent = NULL)
+  l1 <- create_loop(parent = parent)
+  l2 <- create_loop(parent = parent)
+  l3 <- create_loop(parent = parent)
+  ran <- character()
+  destroyed <- NULL
+  collected <- FALSE
+
+  # The children run in order of creation, so l1 runs first.
+  later(function() destroyed <<- destroy_loop(l2), loop = l1)
+  later(function() ran <<- c(ran, "l1"), loop = l1)
+  later(function() ran <<- c(ran, "l2"), loop = l2)
+  later(
+    local({
+      reg.finalizer(environment(), function(e) collected <<- TRUE)
+      function() ran <<- c(ran, "l2")
+    }),
+    loop = l2
+  )
+  later(function() ran <<- c(ran, "l3"), loop = l3)
+
+  expect_true(run_now(loop = parent))
+  expect_true(destroyed)
+  expect_false(exists_loop(l2))
+  # The callbacks of l2 were due, but they went with their loop.
+  expect_identical(ran, c("l1", "l3"))
+  gc()
+  expect_true(collected)
+  expect_identical(current_loop(), global_loop())
+
+  # A callback destroys the parent of its loop. The loop goes on to the end of
+  # its own queue. The siblings that have not run yet do not run: nothing
+  # refers to them as children any more.
+  ran <- character()
+  later(function() destroyed <<- destroy_loop(parent), loop = l1)
+  later(function() ran <<- c(ran, "l1"), loop = l1)
+  later(function() ran <<- c(ran, "l3"), loop = l3)
+  expect_true(run_now(loop = parent))
+  expect_true(destroyed)
+  expect_false(exists_loop(parent))
+  expect_identical(ran, "l1")
+  expect_true(exists_loop(l1))
+  expect_true(exists_loop(l3))
+  expect_false(loop_empty(l3))
+  expect_identical(current_loop(), global_loop())
+
+  # l3 has no parent now, so it only runs when asked.
+  expect_true(run_now(loop = l3))
+  expect_identical(ran, c("l1", "l3"))
+})
+
+test_that("A loop with no handle can run a last callback that calls run_now()", {
+  # The child loop has no R handle when it runs, so it is removed as soon as
+  # it is empty. The run_now() inside its last callback finds it empty, and
+  # removes it while the outer run_now() is still running it.
+  parent <- create_loop(parent = NULL)
+  inner <- NULL
+  id <- NULL
+  callback <- function() {
+    # Something for the inner run to do: a run that finds nothing to run
+    # returns before it removes any loop.
+    later(function() NULL, loop = parent)
+    inner <<- list(
+      ran = run_now(loop = parent),
+      current = getCurrentRegistryId(),
+      exists = existsCallbackRegistry(id)
+    )
+  }
+  local({
+    child <- create_loop(parent = parent)
+    id <<- child$id
+    later(callback, loop = child)
+  })
+  gc()
+  # The handle is gone, but the loop is not: it has a parent and a callback.
+  expect_true(existsCallbackRegistry(id))
+
+  expect_true(run_now(loop = parent))
+  expect_identical(inner, list(ran = TRUE, current = id, exists = FALSE))
+  expect_false(existsCallbackRegistry(id))
+  expect_identical(current_loop(), global_loop())
+  expect_true(loop_empty(parent))
+  expect_false(run_now(loop = parent))
+})
+
+test_that("destroying a loop during a later_fd() wait releases the function", {
+  skip_if_not_installed("nanonext")
+
+  s1 <- nanonext::socket(listen = "inproc://nanotest4")
+  on.exit(close(s1))
+  s2 <- nanonext::socket(dial = "inproc://nanotest4")
+  on.exit(close(s2), add = TRUE)
+  fd1 <- nanonext::opt(s1, "recv-fd")
+
+  # Schedules a function, with `schedule()`, that keeps an object alive.
+  # Returns a function that reports whether that object has been collected.
+  ran <- FALSE
+  track <- function(schedule) {
+    collected <- FALSE
+    schedule(
+      local({
+        reg.finalizer(environment(), function(e) collected <<- TRUE)
+        function(x) ran <<- TRUE
+      })
+    )
+    function() {
+      gc()
+      collected
+    }
+  }
+  expect_true(loop_empty())
+
+  # The wait ends after the loop is gone. Its function is never called, and
+  # is released by a callback on the global loop.
+  loop <- create_loop(parent = NULL)
+  cancel <- NULL
+  released <- track(function(f) {
+    cancel <<- later_fd(f, fd1, timeout = 0.2, loop = loop)
+  })
+  expect_false(loop_empty(loop))
+  expect_true(destroy_loop(loop))
+  expect_false(released())
+  expect_true(run_now(5))
+  expect_true(released())
+  expect_false(ran)
+  expect_false(cancel())
+  expect_true(loop_empty())
+
+  # The wait is cancelled after the loop is gone. The cancel releases the
+  # function, and nothing is scheduled.
+  loop <- create_loop(parent = NULL)
+  released <- track(function(f) {
+    cancel <<- later_fd(f, fd1, timeout = 30, loop = loop)
+  })
+  expect_true(destroy_loop(loop))
+  expect_false(released())
+  expect_true(cancel())
+  expect_true(released())
+  expect_false(cancel())
+  expect_false(ran)
+})

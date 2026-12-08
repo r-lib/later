@@ -1,4 +1,6 @@
 test_that("header and DLL API versions match", {
+  skip_if_not_installed("Rcpp")
+
   Rcpp::cppFunction(
     code = '
       int later_dll_api_version() {

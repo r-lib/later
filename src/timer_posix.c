@@ -1,3 +1,6 @@
+// Included on every platform: ISO C does not allow a file with no declarations.
+#include "timestamp.h"
+
 #ifndef _WIN32
 
 #include "timer_posix.h"

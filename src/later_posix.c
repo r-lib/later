@@ -1,6 +1,8 @@
+// Included on every platform: ISO C does not allow a file with no declarations.
+#include "later.h"
+
 #ifndef _WIN32
 
-#include "later.h"
 #include <R_ext/eventloop.h>
 #include <pthread.h>
 #include <unistd.h>

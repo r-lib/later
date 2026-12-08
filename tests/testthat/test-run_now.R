@@ -59,6 +59,7 @@ test_that("run_now doesn't go past a failed task", {
 test_that("run_now wakes up when a background thread calls later()", {
   # Skip due to false positives on UBSAN
   skip_if(using_ubsan())
+  skip_if_not_installed("Rcpp")
 
   env <- new.env()
   Rcpp::sourceCpp(system.file("bgtest.cpp", package = "later"), env = env)
@@ -79,6 +80,7 @@ test_that("When callbacks have tied timestamps, they respect order of creation",
 
   expect_snapshot(testCallbackOrdering())
 
+  skip_if_not_installed("Rcpp")
   Rcpp::sourceCpp(
     code = '
     #include <Rcpp.h>
@@ -205,6 +207,8 @@ test_that("interrupt and exception handling, C++", {
   if (R.version$os == "mingw32" && R.version$arch == "i386") {
     skip("C++ exceptions in later callbacks are known bad on Windows i386")
   }
+  # An R error that Rcpp carries through C++ frames needs Rcpp >= 1.0.10
+  skip_if_not_installed("Rcpp", "1.0.10")
 
   # =======================================================
   # Exceptions in C++ callbacks
@@ -223,6 +227,11 @@ test_that("interrupt and exception handling, C++", {
       #include <sys/types.h>
       #include <unistd.h>
       #include <signal.h>
+      #include <R_ext/libextern.h>
+
+      extern "C" {
+        LibExtern int R_interrupts_pending;
+      }
 
       void oof(void* data) {
         int* v = (int*)data;
@@ -256,6 +265,15 @@ test_that("interrupt and exception handling, C++", {
           Rf_eval(e, R_GlobalEnv);
 
           UNPROTECT(1);
+
+        } else if (value == 7) {
+          // An interrupt is pending when Rcpp looks for one. Rcpp then throws
+          // an exception that is not a std::exception.
+          R_interrupts_pending = 1;
+          Rcpp::checkUserInterrupt();
+
+        } else if (value == 8) {
+          Rcpp::stop("This is an Rcpp error.");
         }
       }
     ',
@@ -273,19 +291,20 @@ test_that("interrupt and exception handling, C++", {
     rlang::interrupt()
   }
   .GlobalEnv$r_error <- function() {
-    stop("oopsie")
+    stop(errorCondition("oopsie", class = "later_test_error"))
   }
   on.exit(rm(r_interrupt, r_error, envir = .GlobalEnv), add = TRUE)
 
-  errored <- FALSE
+  error_obj <- NULL
   tryCatch(
     {
       cpp_error(1)
       run_now(Inf)
     },
-    error = function(e) errored <<- TRUE
+    error = function(e) error_obj <<- e
   )
-  expect_true(errored)
+  expect_s3_class(error_obj, "error")
+  expect_identical(conditionMessage(error_obj), "This is a C++ exception.")
 
   errored <- FALSE
   tryCatch(
@@ -297,25 +316,41 @@ test_that("interrupt and exception handling, C++", {
   )
   expect_true(errored)
 
-  errored <- FALSE
+  # The condition that the R function raised is the one that arrives: it has
+  # its class and its message. A C++ exception that later did not recognize
+  # would arrive as an error with neither.
+  error_obj <- NULL
   tryCatch(
     {
       cpp_error(5)
       run_now()
     },
-    error = function(e) errored <<- TRUE
+    error = function(e) error_obj <<- e
   )
-  expect_true(errored)
+  expect_s3_class(error_obj, "later_test_error")
+  expect_identical(conditionMessage(error_obj), "oopsie")
 
-  errored <- FALSE
+  error_obj <- NULL
   tryCatch(
     {
       cpp_error(6)
       run_now()
     },
-    error = function(e) errored <<- TRUE
+    error = function(e) error_obj <<- e
   )
-  expect_true(errored)
+  expect_s3_class(error_obj, "later_test_error")
+  expect_identical(conditionMessage(error_obj), "oopsie")
+
+  error_obj <- NULL
+  tryCatch(
+    {
+      cpp_error(8)
+      run_now()
+    },
+    error = function(e) error_obj <<- e
+  )
+  expect_s3_class(error_obj, "error")
+  expect_identical(conditionMessage(error_obj), "This is an Rcpp error.")
 
   interrupted <- FALSE
   tryCatch(
@@ -336,4 +371,146 @@ test_that("interrupt and exception handling, C++", {
     interrupt = function(e) interrupted <<- TRUE
   )
   expect_true(interrupted)
+
+  # An interrupt arrives as an interrupt, and not as an error.
+  outcome <- tryCatch(
+    {
+      cpp_error(7)
+      run_now()
+      "returned"
+    },
+    interrupt = function(e) "interrupt",
+    error = function(e) "error"
+  )
+  expect_identical(outcome, "interrupt")
+
+  # Each callback was taken from the queue before it ran.
+  expect_true(loop_empty())
+})
+
+test_that("a background thread can schedule after run_now() is interrupted", {
+  skip_on_cran()
+  # Skip due to false positives on UBSAN
+  skip_if(using_ubsan())
+  skip_if_not_installed("Rcpp")
+
+  # The task sleeps on a background thread, then (if `interrupt`) makes a user
+  # interrupt pending, as R's signal handler does, and schedules complete().
+  env <- new.env()
+  Rcpp::sourceCpp(
+    code = '
+    #include <Rcpp.h>
+    #include <later_api.h>
+    #include <chrono>
+    #include <thread>
+    #include <R_ext/libextern.h>
+
+    extern "C" {
+      LibExtern int R_interrupts_pending;
+    }
+
+    static int completed = 0;
+
+    class InterruptTask : public later::BackgroundTask {
+      bool interrupt_;
+
+    public:
+      InterruptTask(bool interrupt) : interrupt_(interrupt) {}
+
+    protected:
+      void execute() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        if (interrupt_) {
+          R_interrupts_pending = 1;
+        }
+      }
+
+      void complete() {
+        completed++;
+      }
+    };
+
+    // [[Rcpp::depends(later)]]
+    // [[Rcpp::export]]
+    void launchInterruptTask(bool interrupt) {
+      (new InterruptTask(interrupt))->begin();
+    }
+
+    // [[Rcpp::export]]
+    int completedTasks() {
+      return completed;
+    }
+    ',
+    env = env
+  )
+
+  # run_now() waits for a callback. The task wakes it, and it finds the
+  # interrupt before it runs anything.
+  x <- system.time({
+    outcome <- tryCatch(
+      {
+        env$launchInterruptTask(TRUE)
+        run_now(5)
+        "returned"
+      },
+      interrupt = function(e) "interrupt"
+    )
+  })
+  expect_identical(outcome, "interrupt")
+  expect_lt(as.numeric(x[["elapsed"]]), 4)
+  expect_identical(env$completedTasks(), 0L)
+
+  # The interrupt left the wait with nothing locked: a second background
+  # thread can schedule its callback. Both callbacks then run.
+  env$launchInterruptTask(FALSE)
+  end <- Sys.time() + 10
+  while (env$completedTasks() < 2L && Sys.time() < end) {
+    run_now(0.1)
+  }
+  expect_identical(env$completedTasks(), 2L)
+  expect_true(loop_empty())
+})
+
+test_that("a large queue drains in reasonable time", {
+  skip_on_cran()
+
+  # The time to take the next callback from the queue must not grow in
+  # proportion to the length of the queue.
+  n <- 100000L
+  x <- 0L
+  f <- function() x <<- x + 1L
+  loop <- create_loop(parent = NULL)
+  on.exit(destroy_loop(loop), add = TRUE)
+
+  elapsed <- system.time({
+    for (i in seq_len(n)) {
+      later(f, loop = loop)
+    }
+    result <- run_now(loop = loop)
+  })
+
+  expect_true(result)
+  expect_identical(x, n)
+  expect_true(loop_empty(loop))
+  expect_lt(as.numeric(elapsed[["elapsed"]]), 60)
+})
+
+test_that("arguments are checked", {
+  f <- function() NULL
+  expect_snapshot(error = TRUE, later(f, "a"))
+  expect_snapshot(error = TRUE, later(f, c(1, 2)))
+  expect_snapshot(error = TRUE, run_now("a"))
+  expect_snapshot(error = TRUE, run_now(numeric()))
+  expect_snapshot(error = TRUE, later_fd(f, "a"))
+  expect_snapshot(error = TRUE, later_fd(f, 0L, timeout = "a"))
+  expect_true(loop_empty())
+
+  # Delays and timeouts can be integers or logicals, as before.
+  later(f, 0L)
+  expect_true(run_now(FALSE))
+  # NA for `all` counts as TRUE.
+  later(f)
+  later(f)
+  expect_true(run_now(all = NA))
+  expect_true(loop_empty())
 })

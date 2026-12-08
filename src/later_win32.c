@@ -1,6 +1,8 @@
+// Included on every platform: ISO C does not allow a file with no declarations.
+#include "later.h"
+
 #ifdef _WIN32
 
-#include "later.h"
 #include "callback_registry_table.h"
 
 #define WIN32_LEAN_AND_MEAN

@@ -1,5 +1,23 @@
 # later (development version)
 
+* later no longer depends on Rcpp. The package is now written in C against R's C API, with one small C++ file that catches the C++ exceptions that native callbacks throw. A C++ compiler is still needed to build it. Packages that use `later_api.h` do not need to change: the C++ interface is the same. Rcpp is now in `Suggests`, for the tests. Changes in behaviour:
+
+  * A C++ exception that a native callback throws (for example `std::runtime_error`, or the exception of `Rcpp::stop()`) still becomes an R error with the same message. The error is now a plain `simpleError`: it no longer has the classes that Rcpp added, such as `"std::runtime_error"` and `"C++Error"`. An R error or interrupt that R code raises inside a native callback arrives unchanged, as before.
+
+  * When a callback destroys another loop that is part of the same `run_now()`, the callbacks of that loop are dropped at once. Previously, those that were due could still run in that pass.
+
+  * At the idle console, an interrupt in a callback now prints "later: exception occurred while executing callback.", the same line as for an error.
+
+  * The C function behind `later::later_fd()` no longer throws a C++ exception if the loop does not exist. It reports the failure with its return value.
+
+  * An argument that is not valid, such as `later(f, delay = "a")`, now gives an error message from later and not from Rcpp.
+
+  * Fixed in `later_fd()`: a memory leak if the wait thread could not be created, a memory leak if the loop was destroyed during the wait, and the release of the R function on the wait thread when a wait was cancelled.
+
+  * Fixed a possible crash after the package was unloaded, for example by `pkgload::load_all()`, when a callback was due. Unloading now stops the timer thread and removes the input handlers.
+
+  * On Linux, gcc 4.9 or later is now needed to build the package (for `<stdatomic.h>`).
+
 * Threading now uses POSIX threads (`<pthread.h>`) directly on all platforms, including Windows (via winpthreads). The vendored TinyCThread library has been removed (#273).
 
 * Fixed #274: function pointer typedefs in `later_api.h` did not match the return types of `execLaterNative2()` and `execLaterFdNative()`, causing UBSAN failures in instrumented builds of downstream packages (#275).

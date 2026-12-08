@@ -21,16 +21,14 @@ BugReports: https://github.com/r-lib/later/issues
 Depends:
     R (>= 3.5)
 Imports:
-    Rcpp (>= 1.0.10),
     rlang
 Suggests:
     knitr,
     nanonext,
     promises,
+    Rcpp,
     rmarkdown,
     testthat (>= 3.0.0)
-LinkingTo:
-    Rcpp
 VignetteBuilder:
     knitr
 Config/build/compilation-database: true
