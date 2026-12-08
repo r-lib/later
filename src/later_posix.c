@@ -1,23 +1,16 @@
 #ifndef _WIN32
 
-#include <Rcpp.h>
-#include <R_ext/eventloop.h>
-#include <unistd.h>
-#include <queue>
-
 #include "later.h"
-#include "callback_registry.h"
-#include "timer_posix.h"
-#include "threadutils.h"
-#include "debug.h"
+#include <R_ext/eventloop.h>
+#include <pthread.h>
+#include <unistd.h>
 
-using namespace Rcpp;
+#include "callback_registry_table.h"
+#include "timer_posix.h"
+#include "debug.h"
 
 #define LATER_ACTIVITY 20
 #define LATER_DUMMY_ACTIVITY 21
-
-extern void* R_GlobalContext;
-extern void* R_TopLevelContext;
 
 // Whether we have initialized the input handler.
 static int initialized = 0;
@@ -34,58 +27,67 @@ static int dummy_pipe_out = -1;
 // Whether the file descriptor is ready for reading, i.e., whether
 // the input handler callback is scheduled to be called. We use this
 // to avoid unnecessarily writing to the pipe.
-static bool hot = false;
+static int hot = 0;
 // This mutex protects reading/writing of `hot` and of reading from/writing to
 // the pipe.
-static Mutex m(Mutex::Plain);
+static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
 
 // The buffer we're using for the pipe. This doesn't have to be large,
 // in theory it only ever holds zero or one byte.
-static size_t BUF_SIZE = 256;
-static void *buf;
+static char buf[256];
 
-void set_fd(bool ready) {
-  Guard g(&m);
+// Makes the file descriptor ready for reading, or not. Setting it to ready
+// (1) can be done from any thread. Setting it to not ready (0) can raise an R
+// warning, so do that on the main thread only.
+static void set_fd(int ready) {
+  int read_failed = 0;
 
+  pthread_mutex_lock(&m);
   if (ready != hot) {
     if (ready) {
       ssize_t cbytes = write(pipe_in, "a", 1);
       (void)cbytes; // squelch compiler warning
-      hot = true;
+      hot = 1;
     } else {
-      if (read(pipe_out, buf, BUF_SIZE) < 0) {
-        Rf_warningcall_immediate(R_NilValue, "Failed to read out of pipe for later package");
+      if (read(pipe_out, buf, sizeof(buf)) < 0) {
+        read_failed = 1;
       }
-      hot = false;
+      hot = 0;
     }
+  }
+  pthread_mutex_unlock(&m);
+
+  // The warning is an R error under options(warn = 2), and an error is a
+  // longjmp, which must not happen with the mutex held.
+  if (read_failed) {
+    Rf_warningcall_immediate(R_NilValue, "Failed to read out of pipe for later package");
   }
 }
 
-namespace {
-void fd_on() {
-  set_fd(true);
+// Runs on the timer's background thread.
+static void fd_on(void) {
+  set_fd(1);
 }
 
-Timer timer(fd_on);
-} // namespace
+static Timer timer;
 
-class ResetTimerOnExit {
-public:
-  ResetTimerOnExit() {
+int later_posix_init(void) {
+  return timer_init(&timer, fd_on);
+}
+
+// Finds the next event in a registry and, if there is one, sets the timer,
+// which makes the file descriptor ready when the event is due.
+static void reset_timer(int loop_id) {
+  Timestamp next;
+  if (registry_table_next_timestamp(loop_id, 1, &next)) {
+    timer_set(&timer, next);
   }
-  ~ResetTimerOnExit() {
-    ASSERT_MAIN_THREAD()
-    // Find the next event in the registry and, if there is one, set the timer.
-    Optional<Timestamp> nextEvent = getGlobalRegistry()->nextTimestamp();
-    if (nextEvent.has_value()) {
-      timer.set(*nextEvent);
-    }
-  }
-};
+}
 
 static void async_input_handler(void *data) {
+  (void)data;
   ASSERT_MAIN_THREAD()
-  set_fd(false);
+  set_fd(0);
 
   if (!at_top_level()) {
     // It's not safe to run arbitrary callbacks when other R code
@@ -99,8 +101,18 @@ static void async_input_handler(void *data) {
     // again in a few milliseconds. This should give enough breathing room that
     // we don't interfere with the sockets too much.
     // shikokuchuo 2026-02-07: reduced to just one millisecond
-    timer.set(Timestamp(0.001));
+    timer_set(&timer, timestamp_future(0.001));
     return;
+  }
+
+  // An exception (including R-level error) that occurs in a callback must not
+  // reach the top level from an R input handler: R appears to be unable to
+  // handle it properly. So errors and interrupts stop inside this call.
+  // https://github.com/r-lib/later/issues/12
+  // https://github.com/RcppCore/Rcpp/issues/753
+  // https://github.com/r-lib/later/issues/31
+  if (!exec_callbacks_for_top_level_swallow()) {
+    DEBUG_LOG("async_input_handler: caught exception", LOG_INFO);
   }
 
   // jcheng 2017-08-01: While callbacks are executing, make the file descriptor
@@ -108,38 +120,11 @@ static void async_input_handler(void *data) {
   // Previously we'd let the input handler run but return quickly, but this
   // seemed to cause R_SocketWait to hang (encountered while working with the
   // future package, trying to call value(future) with plan(multisession)).
-  ResetTimerOnExit resetTimerOnExit_scope;
-
-  // This try-catch is meant to be similar to the BEGIN_RCPP and VOID_END_RCPP
-  // macros. They are needed for two reasons: first, if an exception occurs in
-  // any of the callbacks, destructors will still execute; and second, if an
-  // exception (including R-level error) occurs in a callback and it reaches
-  // the top level in an R input handler, R appears to be unable to handle it
-  // properly.
-  // https://github.com/r-lib/later/issues/12
-  // https://github.com/RcppCore/Rcpp/issues/753
-  // https://github.com/r-lib/later/issues/31
-  try {
-    execCallbacksForTopLevel();
-  }
-  catch(Rcpp::internal::InterruptedException &e) {
-    DEBUG_LOG("async_input_handler: caught Rcpp::internal::InterruptedException", LOG_INFO);
-    REprintf("later: interrupt occurred while executing callback.\n");
-  }
-  catch(Rcpp::LongjumpException& e){
-    DEBUG_LOG("async_input_handler: caught exception", LOG_INFO);
-    REprintf("later: exception occurred while executing callback.\n");
-  }
-  catch(std::exception& e){
-    DEBUG_LOG("async_input_handler: caught exception", LOG_INFO);
-    std::string msg = "later: exception occurred while executing callback: \n";
-    msg += e.what();
-    msg += "\n";
-    REprintf("%s", msg.c_str());
-  }
-  catch( ... ){
-    REprintf("later: c++ exception (unknown reason) occurred while executing callback.\n");
-  }
+  //
+  // So the file descriptor is still not-ready here, and the timer has to be
+  // set for the next event. The call above always returns, so this runs
+  // whether or not a callback raised an error.
+  reset_timer(GLOBAL_LOOP);
 }
 
 static InputHandler* inputHandlerHandle;
@@ -149,6 +134,7 @@ static InputHandler* dummyInputHandlerHandle;
 // itself. The real input handler cannot remove both; otherwise a segfault
 // could occur.
 static void remove_dummy_handler(void *data) {
+  (void)data;
   ASSERT_MAIN_THREAD()
   removeInputHandler(&R_InputHandlers, dummyInputHandlerHandle);
   if (dummy_pipe_in  > 0) {
@@ -161,9 +147,8 @@ static void remove_dummy_handler(void *data) {
   }
 }
 
-// Callback to run in child process after forking.
-void child_proc_after_fork() {
-  ASSERT_MAIN_THREAD()
+// Removes both input handlers and closes their pipes.
+static void remove_input_handlers(void) {
   if (initialized) {
     removeInputHandler(&R_InputHandlers, inputHandlerHandle);
 
@@ -190,15 +175,27 @@ void child_proc_after_fork() {
   }
 }
 
-void ensureAutorunnerInitialized() {
-  if (!initialized) {
-    buf = malloc(BUF_SIZE);
+// Callback to run in child process after forking.
+static void child_proc_after_fork(void) {
+  ASSERT_MAIN_THREAD()
+  remove_input_handlers();
+}
 
+void later_posix_fini(void) {
+  // Stop the timer thread first: it writes to the pipe.
+  timer_destroy(&timer);
+
+  // R must not call the input handlers after the code of this package is
+  // unloaded. If the pipe is readable at that point, because a callback is
+  // due, R calls the handler the next time that it waits for input.
+  remove_input_handlers();
+}
+
+void ensureAutorunnerInitialized(void) {
+  if (!initialized) {
     int pipes[2];
     if (pipe(pipes)) {
-      free(buf);
-      Rcpp::stop("Failed to create pipe");
-      return;
+      Rf_errorcall(R_NilValue, "Failed to create pipe");
     }
     pipe_out = pipes[0];
     pipe_in = pipes[1];
@@ -219,8 +216,7 @@ void ensureAutorunnerInitialized() {
     // See https://github.com/rstudio/httpuv/issues/78
     int dummy_pipes[2];
     if (pipe(dummy_pipes)) {
-      Rcpp::stop("Failed to create pipe");
-      return;
+      Rf_errorcall(R_NilValue, "Failed to create pipe");
     }
     dummy_pipe_out = dummy_pipes[0];
     dummy_pipe_in  = dummy_pipes[1];
@@ -230,46 +226,28 @@ void ensureAutorunnerInitialized() {
   }
 }
 
-void deInitialize() {
+uint64_t do_exec_later_r(int loop_id, SEXP callback, SEXP node, double delaySecs, int resetTimer) {
   ASSERT_MAIN_THREAD()
-  if (initialized) {
-    removeInputHandler(&R_InputHandlers, inputHandlerHandle);
-    if (pipe_in  > 0) {
-      close(pipe_in);
-      pipe_in = -1;
-    }
-    if (pipe_out > 0) {
-      close(pipe_out);
-      pipe_out = -1;
-    }
-    initialized = 0;
-
-    // Trigger remove_dummy_handler()
-    // Store `ret` because otherwise it raises a significant warning.
-    ssize_t ret = write(dummy_pipe_in, "a", 1);
-    (void)ret; // squelch compiler warning
-  }
-}
-
-uint64_t doExecLater(std::shared_ptr<CallbackRegistry> callbackRegistry, Rcpp::Function callback, double delaySecs, bool resetTimer) {
-  ASSERT_MAIN_THREAD()
-  uint64_t callback_id = callbackRegistry->add(callback, delaySecs);
+  uint64_t callback_id = registry_table_schedule_r(loop_id, callback, node, delaySecs);
 
   // The timer needs to be reset only if we're using the global loop, because
   // this usage of the timer is relevant only when the event loop is driven by
   // R's input handler (at the idle console), and only the global loop is by
   // that.
-  if (resetTimer)
-    timer.set(*(callbackRegistry->nextTimestamp()));
+  if (callback_id && resetTimer)
+    reset_timer(loop_id);
 
   return callback_id;
 }
 
-uint64_t doExecLater(std::shared_ptr<CallbackRegistry> callbackRegistry, void (*callback)(void*), void* data, double delaySecs, bool resetTimer) {
-  uint64_t callback_id = callbackRegistry->add(callback, data, delaySecs);
+uint64_t do_exec_later_c(int loop_id, void (*callback)(void*), void* data, double delaySecs, int resetTimer) {
+  uint64_t callback_id = registry_table_schedule_c(loop_id, callback, data, delaySecs);
 
-  if (resetTimer)
-    timer.set(*(callbackRegistry->nextTimestamp()));
+  // When this is not the main thread, the main thread can have run the
+  // callback already. Then there may be no next event, and the timer stays
+  // as it is.
+  if (callback_id && resetTimer)
+    reset_timer(loop_id);
 
   return callback_id;
 }
