@@ -65,7 +65,9 @@ int apiVersion(void);
 
 void R_init_later(DllInfo *dll) {
   R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
-  R_useDynamicSymbols(dll, FALSE);
+  // TRUE, so that R finds R_unload_later(): it looks for that function by
+  // name in the shared object, and with FALSE it never calls it.
+  R_useDynamicSymbols(dll, TRUE);
   R_forceSymbols(dll, TRUE);
   R_RegisterCCallable("later", "execLaterNative2", (DL_FUNC)&execLaterNative2);
   R_RegisterCCallable("later", "execLaterFdNative",(DL_FUNC)&execLaterFdNative);

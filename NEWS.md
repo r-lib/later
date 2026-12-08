@@ -4,15 +4,15 @@
 
   * A C++ exception that a native callback throws (for example `std::runtime_error`, or the exception of `Rcpp::stop()`) still becomes an R error with the same message. The error is now a plain `simpleError`: it no longer has the classes that Rcpp added, such as `"std::runtime_error"` and `"C++Error"`. An R error or interrupt that R code raises inside a native callback arrives unchanged, as before.
 
-  * When a callback destroys another loop that is part of the same `run_now()`, the callbacks of that loop are dropped at once. Previously, those that were due could still run in that pass.
+  * When a callback destroys a sibling loop that is part of the same `run_now()`, the callbacks of that loop are dropped at once. Previously, those that were due could still run in that pass.
 
-  * The C function behind `later::later_fd()` no longer throws a C++ exception if the loop does not exist. It reports the failure with its return value.
+  * `later::later_fd()` no longer throws a C++ exception if the loop does not exist. It now does nothing.
 
   * An argument that is not valid, such as `later(f, delay = "a")`, now gives an error message from later and not from Rcpp.
 
   * Fixed in `later_fd()`: a memory leak if the wait thread could not be created, a memory leak if the loop was destroyed during the wait, and the release of the R function on the wait thread when a wait was cancelled.
 
-  * Fixed a possible crash after the package was unloaded, for example by `pkgload::load_all()`, when a callback was due. Unloading now stops the timer thread and removes the input handlers.
+  * Fixed a possible crash after the package was unloaded, for example by `pkgload::load_all()`, when a callback was due. Unloading now stops the timer thread and removes the input handlers. This does not apply to Windows.
 
   * On Linux, gcc 4.9 or later is now needed to build the package (for `<stdatomic.h>`).
 
