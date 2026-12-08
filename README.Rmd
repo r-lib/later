@@ -115,7 +115,7 @@ Create your own subclass, implementing a custom constructor plus the `execute` a
 
 It's critical that the code in your `execute` method not mutate any R data structures, call any R code, or cause any R allocations, as it will execute in a background thread where such operations are unsafe. You can, however, perform such operations in the constructor (assuming you perform construction only from the main R thread) and `complete` method. Pass values between the constructor and methods using fields.
 
-```rcpp
+```cpp
 #include <Rcpp.h>
 #include <later_api.h>
 
