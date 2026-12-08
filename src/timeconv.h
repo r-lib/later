@@ -3,6 +3,11 @@
 
 #include <time.h>
 
+// addSeconds() relies on a cast to time_t being a truncation, and on time_t
+// holding negative values, for a negative `secs`.
+_Static_assert((time_t) 0.5 == 0, "Integral time_t type expected");
+_Static_assert((time_t) -1 < 0, "Signed time_t type expected");
+
 static inline struct timespec addSeconds(struct timespec time, double secs) {
   struct timespec ts = time;
   ts.tv_sec += (time_t)secs;

@@ -29,6 +29,22 @@ int exec_callbacks_for_top_level_swallow(void);
 void ensureInitialized(void);
 
 // ============================================================================
+// Arguments of .Call functions
+// ============================================================================
+//
+// Each one checks an argument that came from R and raises an R error, with
+// no call, if it is not a vector of length 1 of the right type. `name` is the
+// name of the argument in the error message.
+
+// An integer, double or logical vector. A double is truncated. NA, and a
+// double that an int cannot hold, give NA_INTEGER.
+int arg_int(SEXP x, const char *name);
+// An integer, double or logical vector. NA gives NA_REAL.
+double arg_double(SEXP x, const char *name);
+// A character vector. The result is valid for as long as `x` is.
+const char *arg_string(SEXP x, const char *name);
+
+// ============================================================================
 // Platform-specific functions, implemented in later_posix.c and later_win32.c
 // ============================================================================
 
