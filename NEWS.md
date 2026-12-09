@@ -22,6 +22,8 @@
 
 * Threading now uses POSIX threads (`<pthread.h>`) directly on all platforms, including Windows (via winpthreads). The vendored TinyCThread library has been removed (#273).
 
+* Fixed #271: R could hang at exit if a signal such as `SIGPIPE` was delivered to the timer thread. The thread now blocks all signals, and R waits for at most one second for it to end. This does not apply to Windows.
+
 * Fixed #274: function pointer typedefs in `later_api.h` did not match the return types of `execLaterNative2()` and `execLaterFdNative()`, causing UBSAN failures in instrumented builds of downstream packages (#275).
 
 # later 1.4.8
