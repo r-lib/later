@@ -43,7 +43,7 @@ static int executeHandlers(void) {
 
   // This does not raise an error if the global loop does not exist: nothing
   // may raise an error in a window procedure.
-  return registry_table_empty(GLOBAL_LOOP);
+  return registry_table_empty(GLOBAL_LOOP, 1);
 }
 
 static LRESULT CALLBACK callbackWndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {

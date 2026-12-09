@@ -132,7 +132,7 @@ static void table_prune(void) {
   while (i < table.count) {
     const RegistryEntry *entry = &table.entries[i];
     if (!entry->r_ref_exists &&
-        (callback_registry_empty(entry->registry) || entry->registry->parent == NULL)) {
+        (callback_registry_empty(entry->registry, 0) || entry->registry->parent == NULL)) {
       // The entries that follow move down by one: do not advance.
       table_remove_at(i);
     } else {
@@ -271,10 +271,10 @@ int registry_table_next_timestamp(int loop_id, int recursive, Timestamp *out) {
   return res;
 }
 
-int registry_table_empty(int loop_id) {
+int registry_table_empty(int loop_id, int recursive) {
   table_lock();
   const CallbackRegistry *reg = table_find(loop_id);
-  const int res = reg == NULL || callback_registry_empty(reg);
+  const int res = reg == NULL || callback_registry_empty(reg, recursive);
   table_unlock();
   return res;
 }

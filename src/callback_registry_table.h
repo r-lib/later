@@ -91,8 +91,8 @@ int registry_table_cancel(int loop_id, uint64_t callback_id);
 int registry_table_next_timestamp(int loop_id, int recursive, Timestamp *out);
 
 // Returns 1 if a loop has nothing queued and no later_fd() wait in progress,
-// or if it does not exist. Does not look at its children.
-int registry_table_empty(int loop_id);
+// or if it does not exist. Includes its descendants if `recursive`.
+int registry_table_empty(int loop_id, int recursive);
 
 // Moves the next callback of a loop into *out if it is ready to run at `now`.
 // The caller owns the callback and must destroy it. Returns 0 if nothing is

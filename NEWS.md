@@ -26,6 +26,8 @@
 
 * Fixed #274: function pointer typedefs in `later_api.h` did not match the return types of `execLaterNative2()` and `execLaterFdNative()`, causing UBSAN failures in instrumented builds of downstream packages (#275).
 
+* `later()` and `later_fd()` callbacks now run automatically on private event loops as expected. Previously, Windows could stop checking for callbacks while a child loop still had work to do (#174).
+
 # later 1.4.8
 
 * Fixed #262: Internal update for compatibility with Rcpp re. `Rf_error` handling (#263).
