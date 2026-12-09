@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Using later from C++ • later</title>
+<title>Using later from C and C++ • later</title>
 <script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Source_Sans_Pro-0.5.0/font.css" rel="stylesheet">
 <link href="../deps/Source_Code_Pro-0.5.0/font.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Using later from C++">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Using later from C and C++">
 <meta name="robots" content="noindex">
 <script src="https://cdn.jsdelivr.net/gh/posit-dev/supported-by-posit/js/badge.min.js" data-max-height="43" data-light-bg="#666f76" data-light-fg="#f9f9f9"></script><script defer data-domain="later.r-lib.org,all.tidyverse.org" src="https://plausible.io/js/plausible.js"></script>
 </head>
@@ -36,7 +36,7 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/later-cpp.html">Using later from C++</a></li>
+<li><a class="dropdown-item" href="../articles/later-cpp.html">Using later from C and C++</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -59,10 +59,10 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>Using later from C++</h1>
+      <h1>Using later from C and C++</h1>
                         <h4 data-toc-skip class="author">Joe Cheng</h4>
             
-            <h4 data-toc-skip class="date">2026-12-08</h4>
+            <h4 data-toc-skip class="date">2026-12-09</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/r-lib/later/blob/main/vignettes/later-cpp.Rmd" class="external-link"><code>vignettes/later-cpp.Rmd</code></a></small>
       <div class="d-none name"><code>later-cpp.Rmd</code></div>
@@ -93,6 +93,8 @@ do this by adding the following lines to any file under
 <li>Add <code>#include &lt;later_api.h&gt;</code> to the top of each C++
 file that uses the below APIs.</li>
 </ul>
+<p>A package that has C code and no C++ code can use the same header.
+See <a href="#the-c-api">The C API</a> below.</p>
 <div class="section level3">
 <h3 id="executing-a-c-function-later">Executing a C function later<a class="anchor" aria-label="anchor" href="#executing-a-c-function-later"></a>
 </h3>
@@ -189,6 +191,130 @@ delete itself when the task is complete.</p>
 can’t get access to the results back in R. We’ll soon be introducing a
 complementary R package that provides a suitable “promise” or “future”
 abstraction.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="the-c-api">The C API<a class="anchor" aria-label="anchor" href="#the-c-api"></a>
+</h2>
+<p><code>later_api.h</code> is also a C header. The C++ interface above
+is a thin wrapper around a C API, which C code can call directly. The
+setup is the same as for C++: add <code>later</code> to
+<code>LinkingTo</code> and <code>Imports</code> in your
+<code>DESCRIPTION</code> file, add <code>import(later)</code> to your
+<code>NAMESPACE</code> file, and add
+<code>#include &lt;later_api.h&gt;</code> to each C file that uses the
+API.</p>
+<p>The C API has these functions:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="dt">void</span> later_exec<span class="op">(</span><span class="dt">void</span> <span class="op">(*</span>func<span class="op">)(</span><span class="dt">void</span> <span class="op">*),</span> <span class="dt">void</span> <span class="op">*</span>data<span class="op">,</span> <span class="dt">double</span> secs<span class="op">,</span> <span class="dt">int</span> loop_id<span class="op">);</span></span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a></span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="dt">void</span> later_fd_exec<span class="op">(</span><span class="dt">void</span> <span class="op">(*</span>func<span class="op">)(</span><span class="dt">int</span> <span class="op">*,</span> <span class="dt">void</span> <span class="op">*),</span> <span class="dt">void</span> <span class="op">*</span>data<span class="op">,</span> <span class="dt">int</span> num_fds<span class="op">,</span></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>                   <span class="kw">struct</span> pollfd <span class="op">*</span>fds<span class="op">,</span> <span class="dt">double</span> secs<span class="op">,</span> <span class="dt">int</span> loop_id<span class="op">);</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="dt">int</span> later_background_task<span class="op">(</span><span class="dt">void</span> <span class="op">(*</span>execute<span class="op">)(</span><span class="dt">void</span> <span class="op">*</span>data<span class="op">),</span></span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>                          <span class="dt">void</span> <span class="op">(*</span>complete<span class="op">)(</span><span class="dt">void</span> <span class="op">*</span>data<span class="op">),</span> <span class="dt">void</span> <span class="op">*</span>data<span class="op">);</span></span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a></span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a><span class="dt">int</span> later_api_version_runtime<span class="op">(</span><span class="dt">void</span><span class="op">);</span></span></code></pre></div>
+<p><code>later_exec()</code> and <code>later_fd_exec()</code> do what
+<code><a href="../reference/later.html">later::later()</a></code> and <code><a href="../reference/later_fd.html">later::later_fd()</a></code> do in
+C++. C has no default arguments, so you always give the event loop:
+<code>GLOBAL_LOOP</code> for the global loop, or the id of a private
+loop. You can also call these functions from C++.</p>
+<div class="section level3">
+<h3 id="initialization">Initialization<a class="anchor" aria-label="anchor" href="#initialization"></a>
+</h3>
+<p>The first call of <code>later_exec()</code> looks up a function in
+the later package, and that lookup is only safe on the main R thread.
+The same applies to <code>later_fd_exec()</code>. In C++, a static
+object in the header makes these first calls when your package is
+loaded. C has no equivalent, so make them yourself. A call with a
+<code>NULL</code> function schedules nothing:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;later_api.h&gt;</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">// Call this from R_init_&lt;yourpackage&gt;().</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="dt">void</span> my_later_init<span class="op">(</span><span class="dt">void</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>  later_exec<span class="op">(</span>NULL<span class="op">,</span> NULL<span class="op">,</span> <span class="dv">0</span><span class="op">,</span> GLOBAL_LOOP<span class="op">);</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>  <span class="co">// Only if you use later_fd_exec():</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>  later_fd_exec<span class="op">(</span>NULL<span class="op">,</span> NULL<span class="op">,</span> <span class="dv">0</span><span class="op">,</span> NULL<span class="op">,</span> <span class="dv">0</span><span class="op">,</span> GLOBAL_LOOP<span class="op">);</span></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>If you do not, the first call that schedules a callback prints a
+warning (“called in uninitialized state”). If that call is on a
+background thread, it is not safe.</p>
+<p>In C, the functions in the header are <code>static inline</code>.
+Each C file that includes the header has its own copy of them, and each
+copy must be initialized. The simplest arrangement is to call the later
+API from one C file only, and to put the function above in that
+file.</p>
+</div>
+<div class="section level3">
+<h3 id="background-tasks-in-c">Background tasks in C<a class="anchor" aria-label="anchor" href="#background-tasks-in-c"></a>
+</h3>
+<p><code>later_background_task()</code> is the C equivalent of the
+<code>BackgroundTask</code> class. It starts a background thread that
+calls <code>execute(data)</code>. When that returns,
+<code>complete(data)</code> is called on the main R thread.</p>
+<p>The same rules apply as for the class. The <code>execute</code>
+function must not mutate any R data structures, call any R code, or
+cause any R allocations. The <code>complete</code> function can do all
+of these. Use the struct that <code>data</code> points to for the input
+and the result, and free it in <code>complete</code>.</p>
+<p><code>later_background_task()</code> returns 0 if the task started.
+If it returns another value, nothing was started and <code>data</code>
+is still yours to free. Call it on the main R thread: it then
+initializes <code>later_exec()</code> for you.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string.h&gt;</span></span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;later_api.h&gt;</span></span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a></span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> <span class="op">{</span></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>  <span class="dt">double</span> <span class="op">*</span>values<span class="op">;</span></span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a>  R_xlen_t n<span class="op">;</span></span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a>  <span class="dt">double</span> result<span class="op">;</span></span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="op">}</span> MeanTask<span class="op">;</span></span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a></span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">// Runs on the background thread.</span></span>
+<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a><span class="dt">static</span> <span class="dt">void</span> mean_execute<span class="op">(</span><span class="dt">void</span> <span class="op">*</span>data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a>  MeanTask <span class="op">*</span>task <span class="op">=</span> <span class="op">(</span>MeanTask <span class="op">*)</span> data<span class="op">;</span></span>
+<span id="cb8-13"><a href="#cb8-13" tabindex="-1"></a>  <span class="dt">double</span> sum <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb8-14"><a href="#cb8-14" tabindex="-1"></a>  <span class="cf">for</span> <span class="op">(</span>R_xlen_t i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> task<span class="op">-&gt;</span>n<span class="op">;</span> i<span class="op">++)</span> <span class="op">{</span></span>
+<span id="cb8-15"><a href="#cb8-15" tabindex="-1"></a>    sum <span class="op">+=</span> task<span class="op">-&gt;</span>values<span class="op">[</span>i<span class="op">];</span></span>
+<span id="cb8-16"><a href="#cb8-16" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb8-17"><a href="#cb8-17" tabindex="-1"></a>  task<span class="op">-&gt;</span>result <span class="op">=</span> sum <span class="op">/</span> task<span class="op">-&gt;</span>n<span class="op">;</span></span>
+<span id="cb8-18"><a href="#cb8-18" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb8-19"><a href="#cb8-19" tabindex="-1"></a></span>
+<span id="cb8-20"><a href="#cb8-20" tabindex="-1"></a><span class="co">// Runs on the main R thread.</span></span>
+<span id="cb8-21"><a href="#cb8-21" tabindex="-1"></a><span class="dt">static</span> <span class="dt">void</span> mean_complete<span class="op">(</span><span class="dt">void</span> <span class="op">*</span>data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-22"><a href="#cb8-22" tabindex="-1"></a>  MeanTask <span class="op">*</span>task <span class="op">=</span> <span class="op">(</span>MeanTask <span class="op">*)</span> data<span class="op">;</span></span>
+<span id="cb8-23"><a href="#cb8-23" tabindex="-1"></a>  <span class="dt">double</span> result <span class="op">=</span> task<span class="op">-&gt;</span>result<span class="op">;</span></span>
+<span id="cb8-24"><a href="#cb8-24" tabindex="-1"></a>  free<span class="op">(</span>task<span class="op">-&gt;</span>values<span class="op">);</span></span>
+<span id="cb8-25"><a href="#cb8-25" tabindex="-1"></a>  free<span class="op">(</span>task<span class="op">);</span></span>
+<span id="cb8-26"><a href="#cb8-26" tabindex="-1"></a>  Rprintf<span class="op">(</span><span class="st">"Result is </span><span class="sc">%f\n</span><span class="st">"</span><span class="op">,</span> result<span class="op">);</span></span>
+<span id="cb8-27"><a href="#cb8-27" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb8-28"><a href="#cb8-28" tabindex="-1"></a></span>
+<span id="cb8-29"><a href="#cb8-29" tabindex="-1"></a>SEXP async_mean<span class="op">(</span>SEXP x<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-30"><a href="#cb8-30" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span>TYPEOF<span class="op">(</span>x<span class="op">)</span> <span class="op">!=</span> REALSXP<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-31"><a href="#cb8-31" tabindex="-1"></a>    Rf_error<span class="op">(</span><span class="st">"`x` must be a double vector."</span><span class="op">);</span></span>
+<span id="cb8-32"><a href="#cb8-32" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb8-33"><a href="#cb8-33" tabindex="-1"></a>  R_xlen_t n <span class="op">=</span> Rf_xlength<span class="op">(</span>x<span class="op">);</span></span>
+<span id="cb8-34"><a href="#cb8-34" tabindex="-1"></a></span>
+<span id="cb8-35"><a href="#cb8-35" tabindex="-1"></a>  <span class="co">// The background thread cannot read `x`, so copy the values.</span></span>
+<span id="cb8-36"><a href="#cb8-36" tabindex="-1"></a>  MeanTask <span class="op">*</span>task <span class="op">=</span> <span class="op">(</span>MeanTask <span class="op">*)</span> malloc<span class="op">(</span><span class="kw">sizeof</span><span class="op">(</span>MeanTask<span class="op">));</span></span>
+<span id="cb8-37"><a href="#cb8-37" tabindex="-1"></a>  <span class="dt">double</span> <span class="op">*</span>values <span class="op">=</span> <span class="op">(</span><span class="dt">double</span> <span class="op">*)</span> malloc<span class="op">(</span><span class="kw">sizeof</span><span class="op">(</span><span class="dt">double</span><span class="op">)</span> <span class="op">*</span> <span class="op">(</span>n <span class="op">&gt;</span> <span class="dv">0</span> <span class="op">?</span> n <span class="op">:</span> <span class="dv">1</span><span class="op">));</span></span>
+<span id="cb8-38"><a href="#cb8-38" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span>task <span class="op">==</span> NULL <span class="op">||</span> values <span class="op">==</span> NULL<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-39"><a href="#cb8-39" tabindex="-1"></a>    free<span class="op">(</span>task<span class="op">);</span></span>
+<span id="cb8-40"><a href="#cb8-40" tabindex="-1"></a>    free<span class="op">(</span>values<span class="op">);</span></span>
+<span id="cb8-41"><a href="#cb8-41" tabindex="-1"></a>    Rf_error<span class="op">(</span><span class="st">"Out of memory."</span><span class="op">);</span></span>
+<span id="cb8-42"><a href="#cb8-42" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb8-43"><a href="#cb8-43" tabindex="-1"></a>  memcpy<span class="op">(</span>values<span class="op">,</span> REAL<span class="op">(</span>x<span class="op">),</span> <span class="kw">sizeof</span><span class="op">(</span><span class="dt">double</span><span class="op">)</span> <span class="op">*</span> n<span class="op">);</span></span>
+<span id="cb8-44"><a href="#cb8-44" tabindex="-1"></a>  task<span class="op">-&gt;</span>values <span class="op">=</span> values<span class="op">;</span></span>
+<span id="cb8-45"><a href="#cb8-45" tabindex="-1"></a>  task<span class="op">-&gt;</span>n <span class="op">=</span> n<span class="op">;</span></span>
+<span id="cb8-46"><a href="#cb8-46" tabindex="-1"></a>  task<span class="op">-&gt;</span>result <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb8-47"><a href="#cb8-47" tabindex="-1"></a></span>
+<span id="cb8-48"><a href="#cb8-48" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span>later_background_task<span class="op">(</span>mean_execute<span class="op">,</span> mean_complete<span class="op">,</span> task<span class="op">)</span> <span class="op">!=</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-49"><a href="#cb8-49" tabindex="-1"></a>    free<span class="op">(</span>values<span class="op">);</span></span>
+<span id="cb8-50"><a href="#cb8-50" tabindex="-1"></a>    free<span class="op">(</span>task<span class="op">);</span></span>
+<span id="cb8-51"><a href="#cb8-51" tabindex="-1"></a>    Rf_error<span class="op">(</span><span class="st">"Could not start the background task."</span><span class="op">);</span></span>
+<span id="cb8-52"><a href="#cb8-52" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb8-53"><a href="#cb8-53" tabindex="-1"></a>  <span class="cf">return</span> R_NilValue<span class="op">;</span></span>
+<span id="cb8-54"><a href="#cb8-54" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
 </div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

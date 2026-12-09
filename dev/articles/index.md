@@ -2,5 +2,5 @@
 
 ### All vignettes
 
-- [Using later from
+- [Using later from C and
   C++](https://later.r-lib.org/dev/articles/later-cpp.md):

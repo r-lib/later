@@ -18,7 +18,7 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/later-cpp.html">Using later from C++</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/later-cpp.html">Using later from C and C++</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -38,7 +38,19 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="later-development-version">later (development version)<a class="anchor" aria-label="anchor" href="#later-development-version"></a></h2>
-<ul><li><p>Threading now uses POSIX threads (<code>&lt;pthread.h&gt;</code>) directly on all platforms, including Windows (via winpthreads). The vendored TinyCThread library has been removed (<a href="https://github.com/r-lib/later/issues/273" class="external-link">#273</a>).</p></li>
+<ul><li>
+<p>later no longer depends on Rcpp. The package is now written in C against R’s C API, with one small C++ file that catches the C++ exceptions that native callbacks throw. A C++ compiler is still needed to build it. Packages that use <code>later_api.h</code> do not need to change: the C++ interface is the same. Rcpp is now in <code>Suggests</code>, for the tests. Changes in behaviour:</p>
+<ul><li><p>Errors that later raises, and C++ exceptions that native callbacks throw, are now plain <code>simpleError</code>s. The messages are the same, but the classes that Rcpp added, such as <code>"Rcpp::exception"</code> and <code>"C++Error"</code>, are gone. An R error or interrupt raised inside a native callback arrives unchanged, as before.</p></li>
+<li><p>When a callback destroys another loop that is part of the same <code><a href="../reference/run_now.html">run_now()</a></code>, the change applies at once. The callbacks of a destroyed loop are dropped, and the remaining children of a destroyed parent do not run in that pass. Previously, callbacks that were due could still run.</p></li>
+<li><p><code><a href="../reference/later_fd.html">later::later_fd()</a></code> no longer throws a C++ exception if the loop does not exist. It now does nothing.</p></li>
+<li><p><code><a href="../reference/loop_empty.html">loop_empty()</a></code> now returns the correct value inside a <code><a href="../reference/later_fd.html">later_fd()</a></code> callback. It no longer counts the callback that is running, which is the same as inside a <code><a href="../reference/later.html">later()</a></code> callback. Previously, it always returned <code>FALSE</code> there.</p></li>
+<li><p>An argument that is not valid, such as <code>later(f, delay = "a")</code>, now gives an error message from later and not from Rcpp.</p></li>
+<li><p>Fixed in <code><a href="../reference/later_fd.html">later_fd()</a></code>: a memory leak if the wait thread could not be created, a memory leak if the loop was destroyed during the wait, and the release of the R function on the wait thread when a wait was cancelled.</p></li>
+<li><p>Fixed random numbers that repeated. When a loop had a child loop, a random number that a native callback drew with <code>unif_rand()</code> could be drawn again by the next call.</p></li>
+<li><p>Fixed a possible crash after the shared object of the package was unloaded, for example by <code><a href="https://pkgload.r-lib.org/reference/unload.html" class="external-link">pkgload::unload()</a></code>, when a callback was due. The input handlers are now removed at that point. This does not apply to Windows.</p></li>
+</ul></li>
+<li><p><code>later_api.h</code> can now be included from C code as well as C++. It has a C API: <code>later_exec()</code>, <code>later_fd_exec()</code> and <code>later_api_version_runtime()</code>, plus the new <code>later_background_task()</code>, which is the C equivalent of the <code>BackgroundTask</code> class. The C++ interface (<code><a href="../reference/later.html">later::later()</a></code>, <code><a href="../reference/later_fd.html">later::later_fd()</a></code>, <code>later::apiVersionRuntime()</code> and <code>later::BackgroundTask</code>) is unchanged, and is now a wrapper around the C API. See the “Using later from C and C++” vignette.</p></li>
+<li><p>Threading now uses POSIX threads (<code>&lt;pthread.h&gt;</code>) directly on all platforms, including Windows (via winpthreads). The vendored TinyCThread library has been removed (<a href="https://github.com/r-lib/later/issues/273" class="external-link">#273</a>).</p></li>
 <li><p>Fixed <a href="https://github.com/r-lib/later/issues/274" class="external-link">#274</a>: function pointer typedefs in <code>later_api.h</code> did not match the return types of <code>execLaterNative2()</code> and <code>execLaterFdNative()</code>, causing UBSAN failures in instrumented builds of downstream packages (<a href="https://github.com/r-lib/later/issues/275" class="external-link">#275</a>).</p></li>
 </ul></div>
     <div class="section level2">
