@@ -126,8 +126,9 @@ test_that("Callbacks cannot affect the caller", {
   }
   expect_equal(f(), 100)
 
-  # When later runs callbacks, it wraps the call in R_ToplevelExec(), which
-  # creates a boundary on the call stack that the early return can't cross.
+  # In the past, R_ToplevelExec() created a stack boundary that the early return
+  # could not cross. Callbacks now run under R_UnwindProtect() without that
+  # boundary, so the callback can return from f().
   f <- function() {
     delayedAssign("throw", return(100))
     later(function() {
@@ -158,6 +159,21 @@ test_that("Callbacks cannot affect the caller", {
   }
   expect_equal(f(), 200)
   expect_snapshot(error = TRUE, g())
+})
+
+test_that("Callback warnings reach calling handlers", {
+  seen <- character()
+  later(function() warning("warning from callback"), 0)
+
+  withCallingHandlers(
+    run_now(),
+    warning = function(w) {
+      seen <<- c(seen, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+
+  expect_identical(seen, "warning from callback")
 })
 
 
