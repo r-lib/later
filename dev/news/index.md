@@ -68,6 +68,12 @@
   TinyCThread library has been removed
   ([\#273](https://github.com/r-lib/later/issues/273)).
 
+- Fixed [\#271](https://github.com/r-lib/later/issues/271): R could hang
+  at exit if a signal such as `SIGPIPE` was delivered to the timer
+  thread. The thread now blocks all signals, and R waits for at most one
+  second for it to end. This does not apply to Windows.
+  ([\#280](https://github.com/r-lib/later/issues/280))
+
 - Fixed [\#274](https://github.com/r-lib/later/issues/274): function
   pointer typedefs in `later_api.h` did not match the return types of
   `execLaterNative2()` and `execLaterFdNative()`, causing UBSAN failures
