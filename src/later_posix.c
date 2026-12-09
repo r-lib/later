@@ -83,13 +83,15 @@ int later_posix_init(void) {
   return 0;
 }
 
-// Finds the next event in a registry and, if there is one, sets the timer,
-// which makes the file descriptor ready when the event is due.
+// Set the timer to the next event. Hold the table lock so no other thread can
+// change the queue between the timestamp read and the timer update.
 static void reset_timer(int loop_id) {
   Timestamp next;
+  registry_table_lock();
   if (registry_table_next_timestamp(loop_id, 1, &next)) {
     timer_set(&timer, next);
   }
+  registry_table_unlock();
 }
 
 static void async_input_handler(void *data) {

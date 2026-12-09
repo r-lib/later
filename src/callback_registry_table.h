@@ -34,6 +34,11 @@
 // on success.
 int registry_table_init(void);
 
+// Lock directly to make a sequence of operations atomic. The mutex is
+// recursive. Do not run R code or do anything that can longjmp before unlocking.
+void registry_table_lock(void);
+void registry_table_unlock(void);
+
 int registry_table_exists(int id);
 
 typedef enum {

@@ -36,6 +36,14 @@ static void table_unlock(void) {
   pthread_mutex_unlock(&table.mutex);
 }
 
+void registry_table_lock(void) {
+  table_lock();
+}
+
+void registry_table_unlock(void) {
+  table_unlock();
+}
+
 // ============================================================================
 // Internal functions: call them with the mutex held
 // ============================================================================
