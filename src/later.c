@@ -62,6 +62,24 @@ double arg_double(SEXP x, const char *name) {
   return 0; // Not reached.
 }
 
+int arg_lgl(SEXP x, const char *name) {
+  if (Rf_xlength(x) == 1) {
+    switch (TYPEOF(x)) {
+    case LGLSXP:
+      return LOGICAL(x)[0] != 0;
+    case INTSXP:
+      return INTEGER(x)[0] != 0;
+    case REALSXP:
+      // NaN is not equal to 0, so NA counts as true.
+      return REAL(x)[0] != 0;
+    default:
+      break;
+    }
+  }
+  Rf_errorcall(R_NilValue, "`%s` must be a single logical value.", name);
+  return 0; // Not reached.
+}
+
 const char *arg_string(SEXP x, const char *name) {
   if (TYPEOF(x) != STRSXP || XLENGTH(x) != 1)
     Rf_errorcall(R_NilValue, "`%s` must be a single string.", name);
@@ -341,8 +359,7 @@ int execCallbacks(double timeoutSecs, int runAll, int loop_id) {
 
 SEXP _later_execCallbacks(SEXP timeoutSecs, SEXP runAll, SEXP loop_id) {
   const double timeout = arg_double(timeoutSecs, "timeoutSecs");
-  // NA counts as TRUE.
-  const int run_all = Rf_asLogical(runAll) != 0;
+  const int run_all = arg_lgl(runAll, "all");
   const int loop = arg_int(loop_id, "loop_id");
   return Rf_ScalarLogical(execCallbacks(timeout, run_all, loop));
 }

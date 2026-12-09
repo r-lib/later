@@ -67,3 +67,27 @@
       Error:
       ! `timeout` must be a number.
 
+---
+
+    Code
+      run_now(all = NULL)
+    Condition
+      Error:
+      ! `all` must be a single logical value.
+
+---
+
+    Code
+      run_now(all = c(TRUE, FALSE))
+    Condition
+      Error:
+      ! `all` must be a single logical value.
+
+---
+
+    Code
+      run_now(all = "FALSE")
+    Condition
+      Error:
+      ! `all` must be a single logical value.
+

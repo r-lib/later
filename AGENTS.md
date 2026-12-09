@@ -66,7 +66,7 @@ devtools::check()         # full R CMD check
   the code that it calls (`SEXP _later_name(...)`); the declaration and the
   `CallEntries` row in `src/init.c`; and the R function in `R/wrappers.R`.
   Check arguments that come from R with `arg_int()` / `arg_double()` /
-  `arg_string()` (`later.h`).
+  `arg_lgl()` / `arg_string()` (`later.h`).
 - **R errors** are raised with `Rf_errorcall(R_NilValue, ...)`, so that the
   message has no call. The error snapshots in `tests/testthat/_snaps/` depend
   on that.

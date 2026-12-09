@@ -2,19 +2,21 @@
 
 * later no longer depends on Rcpp. The package is now written in C against R's C API, with one small C++ file that catches the C++ exceptions that native callbacks throw. A C++ compiler is still needed to build it. Packages that use `later_api.h` do not need to change: the C++ interface is the same. Rcpp is now in `Suggests`, for the tests. Changes in behaviour:
 
-  * A C++ exception that a native callback throws (for example `std::runtime_error`, or the exception of `Rcpp::stop()`) still becomes an R error with the same message. The error is now a plain `simpleError`: it no longer has the classes that Rcpp added, such as `"std::runtime_error"` and `"C++Error"`. An R error or interrupt that R code raises inside a native callback arrives unchanged, as before.
+  * Errors that later raises, and C++ exceptions that native callbacks throw, are now plain `simpleError`s. The messages are the same, but the classes that Rcpp added, such as `"Rcpp::exception"` and `"C++Error"`, are gone. An R error or interrupt raised inside a native callback arrives unchanged, as before.
 
-  * When a callback destroys a sibling loop that is part of the same `run_now()`, the callbacks of that loop are dropped at once. Previously, those that were due could still run in that pass.
+  * When a callback destroys another loop that is part of the same `run_now()`, the change applies at once. The callbacks of a destroyed loop are dropped, and the remaining children of a destroyed parent do not run in that pass. Previously, callbacks that were due could still run.
 
   * `later::later_fd()` no longer throws a C++ exception if the loop does not exist. It now does nothing.
+
+  * `loop_empty()` now returns the correct value inside a `later_fd()` callback. It no longer counts the callback that is running, which is the same as inside a `later()` callback. Previously, it always returned `FALSE` there.
 
   * An argument that is not valid, such as `later(f, delay = "a")`, now gives an error message from later and not from Rcpp.
 
   * Fixed in `later_fd()`: a memory leak if the wait thread could not be created, a memory leak if the loop was destroyed during the wait, and the release of the R function on the wait thread when a wait was cancelled.
 
-  * Fixed a possible crash after the shared object of the package was unloaded, for example by `pkgload::unload()`, when a callback was due. The input handlers are now removed at that point. This does not apply to Windows.
+  * Fixed random numbers that repeated. When a loop had a child loop, a random number that a native callback drew with `unif_rand()` could be drawn again by the next call.
 
-  * On Linux, gcc 4.9 or later is now needed to build the package (for `<stdatomic.h>`).
+  * Fixed a possible crash after the shared object of the package was unloaded, for example by `pkgload::unload()`, when a callback was due. The input handlers are now removed at that point. This does not apply to Windows.
 
 * `later_api.h` can now be included from C code as well as C++. It has a C API: `later_exec()`, `later_fd_exec()` and `later_api_version_runtime()`, plus the new `later_background_task()`, which is the C equivalent of the `BackgroundTask` class. The C++ interface (`later::later()`, `later::later_fd()`, `later::apiVersionRuntime()` and `later::BackgroundTask`) is unchanged, and is now a wrapper around the C API. See the "Using later from C and C++" vignette.
 

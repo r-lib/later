@@ -503,6 +503,9 @@ test_that("arguments are checked", {
   expect_snapshot(error = TRUE, run_now(numeric()))
   expect_snapshot(error = TRUE, later_fd(f, "a"))
   expect_snapshot(error = TRUE, later_fd(f, 0L, timeout = "a"))
+  expect_snapshot(error = TRUE, run_now(all = NULL))
+  expect_snapshot(error = TRUE, run_now(all = c(TRUE, FALSE)))
+  expect_snapshot(error = TRUE, run_now(all = "FALSE"))
   expect_true(loop_empty())
 
   # Delays and timeouts can be integers or logicals, as before.
@@ -512,5 +515,12 @@ test_that("arguments are checked", {
   later(f)
   later(f)
   expect_true(run_now(all = NA))
+  expect_true(loop_empty())
+  # A number for `all` is a logical, as before.
+  later(f)
+  later(f)
+  expect_true(run_now(all = 0))
+  expect_false(loop_empty())
+  expect_true(run_now(all = 1L))
   expect_true(loop_empty())
 })

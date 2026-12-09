@@ -41,6 +41,8 @@ void ensureInitialized(void);
 int arg_int(SEXP x, const char *name);
 // An integer, double or logical vector. NA gives NA_REAL.
 double arg_double(SEXP x, const char *name);
+// A logical, integer or double vector. The result is 0 or 1. NA gives 1.
+int arg_lgl(SEXP x, const char *name);
 // A character vector. The result is valid for as long as `x` is.
 const char *arg_string(SEXP x, const char *name);
 

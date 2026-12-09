@@ -46,8 +46,9 @@ namespace {
 
 enum Outcome { CPP_ERROR, R_UNWIND, R_INTERRUPT };
 
-// Callbacks only run on the main thread.
-char msg[1024];
+// Callbacks only run on the main thread. R cuts the message of an error that
+// is raised from C at this length, so a shorter buffer would cut it sooner.
+char msg[8192];
 
 // Call only from inside a catch (...) block.
 Outcome classify(SEXP* token) {
