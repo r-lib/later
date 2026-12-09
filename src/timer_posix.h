@@ -4,6 +4,7 @@
 #ifndef _WIN32
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include "timestamp.h"
 
 // Calls a function on a background thread at a set time. The fields are
@@ -22,15 +23,17 @@ typedef struct {
   int has_wake_at;
   Timestamp wake_at;
   int stopped;
+  // Set by the background thread when it ends; read without the mutex.
+  _Atomic int finished;
 } Timer;
 
 // Call once, from R_init_later(), before any other function here. Returns 0
 // on success.
 int timer_init(Timer *timer, void (*callback)(void));
 
-// Stops the background thread and waits for it to end. The timer stays
-// valid, but timer_set() does nothing from now on. Can be called more than
-// once.
+// Stops the background thread and waits up to one second for it to end. The
+// timer stays valid, but timer_set() does nothing from now on. Can be called
+// more than once.
 void timer_stop(Timer *timer);
 
 // Schedules the timer to fire next at the specified time. If the timer is

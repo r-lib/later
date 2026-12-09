@@ -4,8 +4,12 @@
 #ifndef _WIN32
 
 #include "timer_posix.h"
+#include <signal.h>
 #include <time.h>
 #include "timeconv.h"
+
+// The longest that timer_stop() waits for the background thread, in seconds.
+#define TIMER_STOP_TIMEOUT_SECS 1.0
 
 static void *timer_bg_main(void *data) {
   Timer *timer = (Timer *) data;
@@ -42,6 +46,12 @@ static void *timer_bg_main(void *data) {
     timer->has_wake_at = 0;
     timer->callback();
   }
+  // timer_stop() joins this thread once `finished` is set, so no signal
+  // handler may run from here on: block all signals again.
+  sigset_t all;
+  sigfillset(&all);
+  pthread_sigmask(SIG_SETMASK, &all, NULL);
+  atomic_store(&timer->finished, 1);
   pthread_mutex_unlock(&timer->mutex);
 
   return NULL;
@@ -52,6 +62,7 @@ int timer_init(Timer *timer, void (*callback)(void)) {
   timer->has_bgthread = 0;
   timer->has_wake_at = 0;
   timer->stopped = 0;
+  atomic_init(&timer->finished, 0);
 
   pthread_mutexattr_t attr;
   if (pthread_mutexattr_init(&attr))
@@ -70,18 +81,54 @@ int timer_init(Timer *timer, void (*callback)(void)) {
   return 0;
 }
 
+// Sleeps briefly and returns 1, or returns 0 if the deadline has passed.
+static int sleep_before(const Timestamp *deadline) {
+  const Timestamp now = timestamp_now();
+  if (timestamp_diff_secs(deadline, &now) <= 0) {
+    return 0;
+  }
+  const struct timespec ts = {0, 100000}; // 0.1 ms
+  nanosleep(&ts, NULL);
+  return 1;
+}
+
+// Runs at process exit, so it must always return. But a signal handler of R
+// that runs on the background thread may never return (#271), and on macOS
+// the thread can lose its signal mask: sigprocmask() applies to every thread.
+// So no step waits without a time limit: no pthread_mutex_lock(), and no wait
+// on the condition variable, which locks the mutex again.
+//
+// The hang was reproduced, and the fix confirmed, on macOS with the scripts
+// in #271.
 void timer_stop(Timer *timer) {
-  pthread_mutex_lock(&timer->mutex);
+  const Timestamp deadline = timestamp_future(TIMER_STOP_TIMEOUT_SECS);
+
+  while (pthread_mutex_trylock(&timer->mutex) != 0) {
+    if (!sleep_before(&deadline)) {
+      // The thread is stuck with the mutex held.
+      return;
+    }
+  }
   const int has_bgthread = timer->has_bgthread;
   timer->has_bgthread = 0;
   timer->stopped = 1;
   pthread_cond_signal(&timer->cond);
   pthread_mutex_unlock(&timer->mutex);
 
-  // The thread needs the mutex to end, so join it with the mutex released.
-  if (has_bgthread) {
-    pthread_join(timer->bgthread, NULL);
+  if (!has_bgthread) {
+    return;
   }
+
+  // The thread needs the mutex to end, so wait with it released.
+  while (!atomic_load(&timer->finished)) {
+    if (!sleep_before(&deadline)) {
+      // The thread is stuck: leave it, so that R can exit. After an unload,
+      // R crashes if it ever runs again.
+      pthread_detach(timer->bgthread);
+      return;
+    }
+  }
+  pthread_join(timer->bgthread, NULL);
 }
 
 void timer_set(Timer *timer, Timestamp when) {
@@ -96,8 +143,15 @@ void timer_set(Timer *timer, Timestamp when) {
   // If the thread has not yet been created, create it. If that fails, the
   // next call tries again.
   if (!timer->has_bgthread) {
-    if (pthread_create(&timer->bgthread, NULL, timer_bg_main, timer) == 0) {
-      timer->has_bgthread = 1;
+    // The thread inherits this mask, which keeps R's signal handlers off it
+    // (#271).
+    sigset_t all, old;
+    sigfillset(&all);
+    if (pthread_sigmask(SIG_SETMASK, &all, &old) == 0) {
+      if (pthread_create(&timer->bgthread, NULL, timer_bg_main, timer) == 0) {
+        timer->has_bgthread = 1;
+      }
+      pthread_sigmask(SIG_SETMASK, &old, NULL);
     }
   }
 
