@@ -32,24 +32,22 @@ extern pthread_t __background_thread__;
 
 void err_printf(const char *fmt, ...);
 
-enum LogLevel {
+typedef enum {
   LOG_OFF,
   LOG_ERROR,
   LOG_WARN,
   LOG_INFO,
   LOG_DEBUG
-};
+} LogLevel;
 
 extern LogLevel log_level_;
 
 // This is a macro instead of a function, so that if msg is an expression that
-// involves constructing a string, the string construction does not need to be
-// executed when the message is not being logged. If it were a function, the
-// expression would need to be executed even when the message is not actually
-// logged.
+// involves building a string, the expression is not evaluated when the message
+// is not being logged.
 //
-// Conversion to std::string is done so that msg can be a char* or a
-// std::string. This method is needed because macros can't be overloaded.
-#define DEBUG_LOG(msg, level) if (log_level_ >= level) err_printf("%s\n", std::string(msg).c_str());
+// msg is a `const char *`.
+#define DEBUG_LOG(msg, level) \
+  do { if (log_level_ >= (level)) err_printf("%s\n", (msg)); } while (0)
 
 #endif

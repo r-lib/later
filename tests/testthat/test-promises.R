@@ -1,8 +1,8 @@
 test_that("later C++ BackgroundTask class works with promises", {
-
   # This test was originally in the promises package but moved here
   # to consolidate everything that requires compilation
   skip_if_not_installed("promises")
+  skip_if_not_installed("Rcpp")
 
   # compile test
   env <- new.env()

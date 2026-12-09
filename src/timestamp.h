@@ -1,43 +1,37 @@
 #ifndef _TIMESTAMP_H_
 #define _TIMESTAMP_H_
 
-#include <memory>
+#ifdef _WIN32
+#include <stdint.h>
+#else
+#include <time.h>
+#endif
 
-// Impl abstract class; implemented by platform-specific classes
-class TimestampImpl {
-public:
-  virtual ~TimestampImpl() {}
-  virtual bool future() const = 0;
-  virtual bool less(const TimestampImpl* other) const = 0;
-  virtual bool greater(const TimestampImpl* other) const = 0;
-  virtual double diff_secs(const TimestampImpl* other) const = 0;
-};
+// A point in time on a monotonic clock. Plain data: copy it by value.
+typedef struct {
+#ifdef _WIN32
+  // QueryPerformanceCounter value. An int64_t and not a LARGE_INTEGER, so that
+  // this header does not have to include <windows.h>.
+  int64_t perf_count;
+#else
+  // CLOCK_MONOTONIC value.
+  struct timespec time;
+#endif
+} Timestamp;
 
-class Timestamp {
-private:
-  std::shared_ptr<const TimestampImpl> p_impl;
+// The current time.
+Timestamp timestamp_now(void);
 
-public:
-  Timestamp();
-  Timestamp(double secs);
+// The time `secs` seconds from now. `secs` can be negative.
+Timestamp timestamp_future(double secs);
 
-  // Is this timestamp in the future?
-  bool future() const {
-    return p_impl->future();
-  }
+// Is `a` earlier than `b`?
+int timestamp_less(const Timestamp *a, const Timestamp *b);
 
-  // Comparison operators
-  bool operator<(const Timestamp& other) const {
-    return p_impl->less(other.p_impl.get());
-  }
-  bool operator>(const Timestamp& other) const {
-    return p_impl->greater(other.p_impl.get());
-  }
+// Is `a` later than `b`?
+int timestamp_greater(const Timestamp *a, const Timestamp *b);
 
-  // Diff
-  double diff_secs(const Timestamp& other) const {
-    return p_impl->diff_secs(other.p_impl.get());
-  }
-};
+// The number of seconds from `b` to `a`. Positive if `a` is later than `b`.
+double timestamp_diff_secs(const Timestamp *a, const Timestamp *b);
 
 #endif // _TIMESTAMP_H_
