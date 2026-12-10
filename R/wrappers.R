@@ -71,8 +71,8 @@ execCallbacks <- function(timeoutSecs, runAll, loop_id) {
   .Call(`_later_execCallbacks`, timeoutSecs, runAll, loop_id)
 }
 
-idle <- function(loop_id) {
-  .Call(`_later_idle`, loop_id)
+idle <- function(loop_id, recursive = FALSE) {
+  .Call(`_later_idle`, loop_id, recursive)
 }
 
 ensureInitialized <- function() {

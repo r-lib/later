@@ -156,8 +156,9 @@ int callback_registry_cancel(CallbackRegistry *reg, uint64_t id);
 // *out as it is if there is nothing queued.
 int callback_registry_next_timestamp(const CallbackRegistry *reg, int recursive, Timestamp *out);
 
-// Is there nothing queued, and no later_fd() wait in progress?
-int callback_registry_empty(const CallbackRegistry *reg);
+// Is there nothing queued, and no later_fd() wait in progress? Includes the
+// children if `recursive`.
+int callback_registry_empty(const CallbackRegistry *reg, int recursive);
 
 // Is there a callback that is ready to run at `time`? Includes the children
 // if `recursive`.

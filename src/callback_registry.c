@@ -299,8 +299,18 @@ int callback_registry_next_timestamp(const CallbackRegistry *reg, int recursive,
   return found;
 }
 
-int callback_registry_empty(const CallbackRegistry *reg) {
-  return reg->fd_waits <= 0 && reg->queue.count == 0;
+int callback_registry_empty(const CallbackRegistry *reg, int recursive) {
+  if (reg->fd_waits > 0 || reg->queue.count > 0)
+    return 0;
+
+  if (recursive) {
+    for (size_t i = 0; i < reg->children.count; i++) {
+      if (!callback_registry_empty(reg->children.items[i], 1))
+        return 0;
+    }
+  }
+
+  return 1;
 }
 
 int callback_registry_due(const CallbackRegistry *reg, const Timestamp *time, int recursive) {

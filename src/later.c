@@ -421,13 +421,14 @@ int exec_callbacks_for_top_level_swallow(void) {
   return 0;
 }
 
-SEXP _later_idle(SEXP loop_id) {
+SEXP _later_idle(SEXP loop_id, SEXP recursive) {
   ASSERT_MAIN_THREAD()
   const int loop = arg_int(loop_id, "loop_id");
+  const int rec = arg_lgl(recursive, "recursive");
   if (!registry_table_exists(loop)) {
     Rf_errorcall(R_NilValue, "CallbackRegistry does not exist.");
   }
-  return Rf_ScalarLogical(registry_table_empty(loop));
+  return Rf_ScalarLogical(registry_table_empty(loop, rec));
 }
 
 

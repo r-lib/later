@@ -503,6 +503,48 @@ test_that("esoteric error handlers", {
 # The tests from here on create loops. They come after the test above, which
 # has the id of a loop in its snapshot.
 
+test_that("Recursive idle checks include callbacks in descendant loops", {
+  child <- create_loop()
+  grandchild <- create_loop(parent = child)
+  cancel <- later(function() NULL, 60, loop = grandchild)
+  on.exit({
+    destroy_loop(grandchild)
+    destroy_loop(child)
+  })
+
+  expect_true(loop_empty(global_loop()))
+  expect_true(loop_empty(child))
+  expect_false(loop_empty(grandchild))
+  expect_false(idle(global_loop()$id, recursive = TRUE))
+  expect_false(idle(child$id, recursive = TRUE))
+
+  expect_true(cancel())
+  expect_true(idle(global_loop()$id, recursive = TRUE))
+})
+
+test_that("Recursive idle checks include later_fd waits in descendant loops", {
+  skip_if_not_installed("nanonext")
+
+  child <- create_loop()
+  on.exit(destroy_loop(child))
+  s1 <- nanonext::socket(listen = "inproc://nanotest-recursive-idle")
+  on.exit(close(s1), add = TRUE)
+  s2 <- nanonext::socket(dial = "inproc://nanotest-recursive-idle")
+  on.exit(close(s2), add = TRUE)
+  fd1 <- nanonext::opt(s1, "recv-fd")
+
+  cancel <- later_fd(function(x) NULL, fd1, loop = child)
+  expect_true(loop_empty(global_loop()))
+  expect_false(idle(global_loop()$id, recursive = TRUE))
+
+  expect_true(cancel())
+  end <- Sys.time() + 5
+  while (!idle(global_loop()$id, recursive = TRUE) && Sys.time() < end) {
+    Sys.sleep(0.05)
+  }
+  expect_true(idle(global_loop()$id, recursive = TRUE))
+})
+
 test_that("An error in a child loop restores the current loop and keeps the queue", {
   parent <- create_loop(parent = NULL)
   child <- create_loop(parent = parent)
