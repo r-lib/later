@@ -1,7 +1,7 @@
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-# later
+# later <a href="https://later.r-lib.org"><img src="man/figures/logo.svg" align="right" height="139" alt="later website" /></a>
 
 <!-- badges: start -->
 
