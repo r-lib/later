@@ -14,7 +14,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-# later
+# later <a href="https://later.r-lib.org"><img src="man/figures/logo.svg" align="right" height="139" alt="later website" /></a>
 
 <!-- badges: start -->
 [![CRAN status](https://www.r-pkg.org/badges/version/later)](https://CRAN.R-project.org/package=later)
